@@ -1,0 +1,7 @@
+node_modules/
+dist/
+proof-final/
+_probe.mjs
+_s*.jpg
+*.log
+shots.mjs

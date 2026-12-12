@@ -1,0 +1,435 @@
+@import 'tailwindcss';
+
+@theme {
+  /* ---------- Colour: EVER editorial system (source of truth) ----------
+     Chalk 55% · Porcelain 20% · Ink 12% · Oat/Stone 8% · Walnut 4% ·
+     Moss + Bronze 1%. No bloom, no gold, no sepia wash. */
+  --color-chalk: #f2efe8;
+  --color-porcelain: #e8e3d9;
+  --color-oat: #d5cabb;
+  --color-stone: #b9ae9c;
+  --color-ink: #282722;
+  --color-walnut: #454139;
+  --color-moss: #777a65;
+  --color-bronze: #9b8061;
+  --color-paper: #ffffff;
+
+  /* Legacy token names, mapped onto the palette above so every existing
+     surface follows the system. */
+  --color-chalk-deep: #e8e3d9;
+  --color-ivory: #f2efe8;
+  --color-ivory-soft: #e8e3d9;
+  --color-ivory-deep: #e8e3d9;
+  --color-espresso: #282722;
+  --color-charcoal: #454139;
+  --color-graphite: #454139;
+  --color-graphite-soft: #777a65;
+  --color-sand: #d5cabb;
+  --color-olive: #777a65;
+  --color-terracotta: #9b8061;
+  --color-champagne: #9b8061;
+  --color-champagne-deep: #777a65;
+  --color-silver: #b9ae9c;
+  --color-night: #454139;
+
+  /* ---------- Type ----------
+     Cormorant Garamond: editorial display. Manrope: body and UI.
+     IBM Plex Mono: product metadata only. */
+  --font-display: 'Cormorant Garamond', 'Times New Roman', Georgia, serif;
+  --font-body: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
+  --font-ui: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
+  --font-wordmark: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
+  --font-meta: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-pill: 999px;
+
+  --ease-camera: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ui: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-evear: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --evear-progress: 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(119, 122, 101, 0.5) transparent;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-chalk);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
+    letter-spacing: -0.002em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: var(--color-moss);
+    color: var(--color-chalk);
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-moss);
+    outline-offset: 4px;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(155, 128, 97, 0.34);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(155, 128, 97, 0.52);
+  }
+}
+
+@layer components {
+  /* ---------- Typography scale (desktop values hold at 1440px) ---------- */
+  .display {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.012em;
+    line-height: 1.02;
+    text-wrap: pretty;
+  }
+
+  .display-tight {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.014em;
+    line-height: 0.92;
+  }
+
+  /* Hero: 76 / 0.98 at 1440 */
+  .type-hero {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2.6rem, 1.4rem + 3.1vw, 4.75rem);
+    line-height: 0.98;
+    letter-spacing: -0.018em;
+  }
+
+  /* Scene headline: 54 / 1.02 at 1440 */
+  .type-scene {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: clamp(2.05rem, 1.2rem + 1.95vw, 3.375rem);
+    line-height: 1.02;
+    letter-spacing: -0.014em;
+  }
+
+  /* Secondary heading: Manrope 26 / 1.2 */
+  .type-sub {
+    font-family: var(--font-body);
+    font-weight: 500;
+    font-size: clamp(1.15rem, 0.95rem + 0.5vw, 1.625rem);
+    line-height: 1.2;
+    letter-spacing: -0.008em;
+  }
+
+  /* Product name: 29 / 1.1 */
+  .type-product {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: 1.8125rem;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+
+  /* Product price: 14 / 1.3 / 600 */
+  .type-price {
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wordmark {
+    font-family: var(--font-wordmark);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.32em;
+    line-height: 1;
+  }
+
+  .eyebrow {
+    font-family: var(--font-ui);
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 600;
+    line-height: 1.35;
+    color: color-mix(in oklab, currentColor 74%, transparent);
+  }
+
+  .label {
+    font-family: var(--font-ui);
+    font-size: 0.8125rem;
+    letter-spacing: 0.06em;
+    font-weight: 500;
+    line-height: 1.45;
+  }
+
+  /* Navigation: 12 / 1.2 / 500 */
+  .nav-link {
+    font-family: var(--font-ui);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+  }
+
+  /* Metadata: IBM Plex Mono 10 / 1.4 */
+  /* Metadata: 11px so it stays readable on a laptop panel at arm's length. */
+  .meta {
+    font-family: var(--font-meta);
+    font-size: 0.6875rem;
+    font-weight: 400;
+    letter-spacing: 0.05em;
+    line-height: 1.45;
+    text-transform: uppercase;
+  }
+
+  .lede {
+    font-family: var(--font-body);
+    font-weight: 400;
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    letter-spacing: -0.002em;
+    text-wrap: pretty;
+  }
+
+  .copy {
+    font-size: 0.9375rem;
+    line-height: 1.65;
+    letter-spacing: -0.002em;
+    text-wrap: pretty;
+  }
+
+  /* ---------- Surfaces ---------- */
+  .hairline {
+    background: color-mix(in oklab, var(--color-ink) 12%, transparent);
+  }
+
+  .btn-primary,
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0.95rem 1.65rem;
+    font-family: var(--font-ui);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    border-radius: var(--radius-xs);
+    transition:
+      background-color 0.4s var(--ease-ui),
+      color 0.4s var(--ease-ui),
+      border-color 0.4s var(--ease-ui),
+      transform 0.4s var(--ease-ui);
+    min-height: 46px;
+    cursor: pointer;
+  }
+
+  .btn-primary {
+    background: var(--color-ink);
+    color: var(--color-chalk);
+    border: 1px solid var(--color-ink);
+  }
+
+  .btn-primary:hover {
+    background: var(--color-walnut);
+    border-color: var(--color-walnut);
+  }
+
+  .btn-primary:active {
+    transform: translateY(1px);
+  }
+
+  .btn-ghost {
+    background: transparent;
+    color: inherit;
+    border: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+  }
+
+  .btn-ghost:hover {
+    border-color: currentColor;
+  }
+
+  .light-ui {
+    color: var(--color-ink);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  .link-line {
+    display: inline-block;
+    padding-bottom: 2px;
+    border-bottom: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+    transition: border-color 0.35s var(--ease-ui);
+  }
+  .link-line:hover {
+    border-color: currentColor;
+  }
+}
+
+/* ---------- Scene copy: enters after the shot is stable, leaves before the
+   next one. Driven by scroll position, so it reverses cleanly. ---------- */
+@supports (animation-timeline: view()) {
+  .scene-copy {
+    animation: scene-copy linear both;
+    animation-timeline: view();
+    animation-range: cover 0% cover 100%;
+  }
+}
+
+@keyframes scene-copy {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  97% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- WebGL fallback ---------- */
+.stage-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  height: 100%;
+  padding: 2rem;
+  text-align: center;
+  color: var(--color-ink);
+  background: var(--color-chalk);
+}
+
+.stage-fallback p {
+  max-width: 44ch;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: color-mix(in oklab, var(--color-ink) 72%, transparent);
+}
+
+.stage-fallback .display {
+  color: var(--color-ink);
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+
+/* ---------- Lenis ---------- */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* ---------- Scroll cue ---------- */
+.scroll-cue {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: 72px;
+  overflow: hidden;
+  background: color-mix(in oklab, currentColor 20%, transparent);
+}
+
+.scroll-cue::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent, var(--color-bronze));
+  transform: translateY(-100%);
+  animation: cue-run 2.8s var(--ease-ui) infinite;
+}
+
+@keyframes cue-run {
+  0% {
+    transform: translateY(-100%);
+  }
+  60%,
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
