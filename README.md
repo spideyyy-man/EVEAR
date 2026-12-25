@@ -53,9 +53,11 @@ Products and prices live in `src/lib/products.ts`.
 
 ## The walk-in shop
 
-`src/lib/shop-plan.json` holds the floor plan: walls, displays, standing spots and the fitting step. The camera, the click targets and the route around the furniture all read it. The room in `src/assets/shop/shop.glb` and its two light maps were modelled and lit in Blender from the same file, so moving furniture means exporting and baking them again.
+`src/lib/shop-plan.json` holds the floor plan: walls, displays, standing spots and the fitting step. The camera, the click targets and the route around the furniture all read it. Its light is path traced in Blender: walls and floor carry light maps, and every garment, mannequin and object carries its light per vertex. Moving furniture means tracing it again; see `tools/shop`.
 
-The four figures come from Blender Studio's Human Base Meshes. The floor, plaster and oak textures come from Poly Haven.
+The browser adds reflections (`light.ts`) and the camera: focus, glow, film response and grain (`Lens.tsx`).
+
+The four mannequins come from Blender Studio's Human Base Meshes. The street, armchair, plants, vase, floor, plaster, oak and jersey come from Poly Haven.
 
 ## Known limits
 

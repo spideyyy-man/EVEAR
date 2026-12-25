@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import plan from '../src/lib/shop-plan.json' with { type: 'json' }
 import { fitPoint } from '../src/lib/fit.ts'
 import { PRODUCTS } from '../src/lib/products.ts'
-import { along, canStand, gait, nearest, plotWalk, route } from '../src/lib/walk.ts'
+import { along, canStand, nearest, pace, plotWalk, route } from '../src/lib/walk.ts'
 
 const stands = [
   ...plan.places.map((p) => p.stand),
@@ -31,14 +31,24 @@ test('no walk between places passes through furniture', () => {
     }
 })
 
-test('a walk starts and stops gently and never runs backwards', () => {
-  let last = 0
-  for (let u = 0; u <= 1; u += 0.01) {
-    assert.ok(gait(u) >= last - 1e-9)
-    last = gait(u)
-  }
-  assert.equal(gait(1), 1)
-  assert.ok(gait(0.03) < 0.001 && 1 - gait(0.97) < 0.001)
+test('a walk starts and stops gently, at any frame rate, and gets there', () => {
+  for (const dt of [1 / 120, 1 / 30, 1 / 20])
+    for (const length of [0.5, 3, 11]) {
+      let speed = 0
+      let done = 0
+      let time = 0
+      let top = 0
+      while (length - done > 0.01) {
+        const next = pace(speed, length - done, dt)
+        assert.ok(next >= 0 && next - speed < 2 * dt, 'no lurch forward')
+        speed = next
+        done += speed * dt
+        time += dt
+        top = Math.max(top, speed)
+        assert.ok(time < 9.5, `${length} m took too long`)
+      }
+      assert.ok(done <= length + 1e-6 && speed < 0.1 && top < 2.1)
+    }
 })
 
 test('a bigger size hangs wider and longer, the cuff stays at the wrist, the hem clears the hip', () => {

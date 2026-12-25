@@ -9,6 +9,7 @@ import { still } from '../three/air'
 import { FIGURES } from '../three/shop/Figures'
 import type { Outfit } from '../three/shop/Garments'
 import { beside, loadRoom, type ShopRoom } from '../three/shop/room'
+import { Lens } from '../three/shop/Lens'
 import { ShopScene, type Target } from '../three/shop/ShopScene'
 import type { Goal, Head } from '../three/shop/Walker'
 import { ColourRadios } from './ColourRadios'
@@ -31,7 +32,7 @@ function goalFor(at: At, tall: boolean): Goal | null {
     const place = plan.places[at.index]
     const [x, z] = beside(place, 0, place.kind === 'rail' ? 0.14 : 0)
     if (at.close) {
-      const [sx, sz] = beside(place, 0.1, place.kind === 'rail' ? 0.98 : 0.86)
+      const [sx, sz] = beside(place, 0.1, place.kind === 'rail' ? 0.78 : 0.68)
       return { to: { x: sx, z: sz }, look: [x, 1.52, z], eye: 1.54, direct: true, shift }
     }
     return { to: { x: place.stand[0], z: place.stand[1] }, look: [x, 1.36, z], shift }
@@ -73,10 +74,8 @@ export default function WalkShop() {
   )
   const places = useRef<HTMLElement>(null)
   const position = useRef<Spot>({ ...DOOR })
-  const head = useRef<Head>({ yaw: 0, pitch: 0, facing: 0 })
+  const head = useRef<Head>({ yaw: 0, pitch: 0, ahead: 0, turn: 0, facing: 0 })
   const turn = useRef([0, 0, 0, 0])
-  /** a garment on its way to someone, put on when the visitor gets there */
-  const dressing = useRef<{ who: number; piece: Outfit } | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
   const modalOpen = useOpenProduct() !== null
   const busy = modalOpen || cart.open || cart.checkout
@@ -128,7 +127,6 @@ export default function WalkShop() {
   if (failed) throw failed // the section's boundary offers a reload
 
   const go = (next: At) => {
-    dressing.current = null
     setLooked(true)
     setAt(next)
     const g = goalFor(next, tall)
@@ -137,7 +135,6 @@ export default function WalkShop() {
     setGoal(g)
   }
   const walkTo = (to: Spot, look?: Goal['look']) => {
-    dressing.current = null
     setLooked(true)
     setAt({ kind: 'floor' })
     setGoal({ to, look })
@@ -147,6 +144,9 @@ export default function WalkShop() {
     else if (at.kind === 'figure') go({ kind: 'fitting' })
     else if (at.kind !== 'floor') walkTo(nearest({ x: position.current.x * 0.6, z: Math.min(4.3, position.current.z + 1.6) }))
   }
+
+  /** changes when any garment does */
+  const look = useMemo(() => ({ shown, outfits }), [shown, outfits])
 
   const pick = (t: Target) => {
     if (t.kind === 'place') go({ kind: 'place', index: t.index, close: at.kind === 'place' && at.index === t.index && !at.close })
@@ -170,15 +170,10 @@ export default function WalkShop() {
     const who = FIGURES.reduce((best, f, i) => (Math.abs(f.size - piece.size) < Math.abs(FIGURES[best].size - piece.size) ? i : best), 0)
     turn.current[who] = 0
     go({ kind: 'figure', index: who })
-    dressing.current = { who, piece }
+    setOutfits((all) => all.map((o, i) => (i === who ? piece : o))) // dressed by the time the visitor gets there
   }
 
-  const arrive = () => {
-    setArrived(true)
-    const next = dressing.current
-    dressing.current = null
-    if (next) setOutfits((all) => all.map((o, i) => (i === next.who ? next.piece : o)))
-  }
+  const arrive = () => setArrived(true)
 
   const rotate = (dx: number, dy: number) => {
     if (onFigure) turn.current[at.index] += dx * 2.6
@@ -195,25 +190,36 @@ export default function WalkShop() {
       return
     }
     if (e.target !== e.currentTarget) return
-    const step = { ArrowUp: 1, ArrowDown: -1 }[e.key]
-    const side = { ArrowLeft: 1, ArrowRight: -1 }[e.key]
-    if (!step && !side) return
+    const ahead = { ArrowUp: 1, ArrowDown: -1, w: 1, s: -1 }[e.key]
+    const side = { ArrowLeft: 1, ArrowRight: -1, a: 1, d: -1 }[e.key]
+    if ((!ahead && !side) || e.ctrlKey || e.metaKey || e.altKey) return
     e.preventDefault()
     setLooked(true)
-    if (side) rotate(onFigure ? side * -0.12 : side * 0.18, 0)
-    else if (step) {
-      const { x, z } = position.current
-      const dx = -Math.sin(head.current.facing)
-      const dz = -Math.cos(head.current.facing)
-      // keep facing ahead, so a step back is a step back and not a turn
-      walkTo(nearest({ x: x + dx * step, z: z + dz * step }), [x + dx * 12, 1.4, z + dz * 12])
+    if (onFigure && side) rotate(side * -0.12, 0)
+    else if (still()) {
+      // reduced motion: one step or one turn at a time, without travel
+      if (side) rotate(side * 0.18, 0)
+      else if (ahead) {
+        const { x, z } = position.current
+        const dx = -Math.sin(head.current.facing)
+        const dz = -Math.cos(head.current.facing)
+        walkTo(nearest({ x: x + dx * ahead, z: z + dz * ahead }), [x + dx * 12, 1.4, z + dz * 12])
+      }
+    } else {
+      if (at.kind !== 'floor') setAt({ kind: 'floor' })
+      if (ahead) head.current.ahead = ahead
+      if (side) head.current.turn = side
     }
+  }
+  const onKeyUp = (e: React.KeyboardEvent) => {
+    if (['ArrowUp', 'ArrowDown', 'w', 's'].includes(e.key)) head.current.ahead = 0
+    if (['ArrowLeft', 'ArrowRight', 'a', 'd'].includes(e.key)) head.current.turn = 0
   }
 
   const tab =
     'nav-link min-h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-1 transition-colors aria-[current]:border-[#F3EFE6] aria-[current]:text-[#F3EFE6] border-transparent text-[#F3EFE6]/75 hover:text-[#F3EFE6]'
 
-  const canvas = useMemo(() => ({ position: [DOOR.x, 1.58, DOOR.z] as [number, number, number], fov: 47, near: 0.08, far: 60 }), [])
+  const canvas = useMemo(() => ({ position: [DOOR.x, 1.58, DOOR.z] as [number, number, number], fov: 44, near: 0.08, far: 60 }), [])
 
   return (
     <section
@@ -233,6 +239,8 @@ export default function WalkShop() {
         className="absolute inset-0 select-none focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#F3EFE6]"
         style={{ touchAction: 'pan-y' }}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onBlur={() => (head.current.ahead = head.current.turn = 0)}
         onPointerDown={(e) => {
           if (e.button === 0) drag.current = { x: e.clientX, y: e.clientY }
         }}
@@ -254,7 +262,7 @@ export default function WalkShop() {
             dpr={[1, 1.5]}
             frameloop={visible && !busy ? 'always' : 'never'}
             camera={canvas}
-            gl={{ antialias: true, powerPreference: 'high-performance' }}
+            gl={{ antialias: false, powerPreference: 'high-performance' }}
             style={{ touchAction: 'pan-y' }}
           >
             <ShopScene
@@ -265,9 +273,12 @@ export default function WalkShop() {
               turn={turn}
               outfits={outfits}
               shown={shown}
-              here={at.kind === 'place' ? at.index : null}
               onPick={pick}
               onArrive={arrive}
+            />
+            <Lens
+              cut={look}
+              focus={at.kind === 'place' || at.kind === 'figure' ? (goal.look ?? null) : null}
             />
           </Canvas>
         ) : (

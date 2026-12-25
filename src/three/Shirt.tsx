@@ -175,7 +175,13 @@ function silhouetteGeometry(base: THREE.BufferGeometry, s: Silhouette) {
   const key = `${s.bodyWidth}|${s.bodyLength}|${s.sleeve}|${s.drop}|${s.depth ?? 1}`
   const cached = variants.get(key)
   if (cached) return cached
+  const geo = shapeTo(base, s)
+  variants.set(key, geo)
+  return geo
+}
 
+/** A copy of `base` in one garment's proportion. */
+export function shapeTo(base: THREE.BufferGeometry, s: Silhouette) {
   const geo = base.clone()
   const pos = geo.attributes.position as THREE.BufferAttribute
   const depth = s.depth ?? 1
@@ -202,7 +208,6 @@ function silhouetteGeometry(base: THREE.BufferGeometry, s: Silhouette) {
   pos.needsUpdate = true
   weldNormals(geo)
   geo.computeBoundingBox()
-  variants.set(key, geo)
   return geo
 }
 

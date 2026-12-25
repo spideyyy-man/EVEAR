@@ -5,31 +5,41 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
 import { canStand, nearest, type Spot } from '../../lib/walk'
 import { Figure, FIGURES } from './Figures'
-import { Hero, RailStock, type Outfit } from './Garments'
+import { Display, type Outfit } from './Garments'
+import { EYE_OF_ROOM, setProbe, type Probe } from './light'
 import { beside, type ShopRoom } from './room'
 import { Walker, type Goal, type Head } from './Walker'
 
-/** Reflections come from the shop itself, photographed once from the middle of the floor. */
-function useProbe(room: ShopRoom) {
+type Probes = { places: Probe[]; fitting: Probe }
+
+/** The shop photographs itself: once from the middle for its own reflections, and once where each garment is. */
+function useProbes(room: ShopRoom) {
   const gl = useThree((s) => s.gl)
-  const [probe, setProbe] = useState<THREE.Texture | null>(null)
+  const [probes, setProbes] = useState<Probes | null>(null)
   useEffect(() => {
-    let target: THREE.WebGLRenderTarget
+    let targets: THREE.WebGLRenderTarget[] = []
     const shoot = () => {
       const scene = new THREE.Scene()
       const home = room.scene.parent
       scene.add(room.scene)
       const pmrem = new THREE.PMREMGenerator(gl)
-      target?.dispose()
-      target = pmrem.fromScene(scene, 0.02, 0.1, 60, { position: new THREE.Vector3(-0.6, 1.5, 1.6) })
+      targets.forEach((t) => t.dispose())
+      targets = []
+      const from = (position: THREE.Vector3, size: number): Probe => {
+        const t = pmrem.fromScene(scene, 0, 0.1, 60, { position, size })
+        targets.push(t)
+        return { map: t.texture, at: position }
+      }
+      const main = from(EYE_OF_ROOM, 512)
+      const places = plan.places.map((p) => {
+        const [x, z] = beside(p, 0, 0.75)
+        return from(new THREE.Vector3(x, 1.4, z), 128)
+      })
+      const fitting = from(new THREE.Vector3(plan.fitting.stand[0], 1.4, plan.fitting.z + 0.9), 128)
       pmrem.dispose()
       home?.add(room.scene)
-      for (const m of room.glossy) {
-        m.envMap = target.texture
-        m.envMapIntensity = 0.8
-        m.needsUpdate = true
-      }
-      setProbe(target.texture)
+      for (const m of room.glossy) setProbe(m, main)
+      setProbes({ places, fitting })
     }
     shoot()
     const canvas = gl.domElement
@@ -37,10 +47,10 @@ function useProbe(room: ShopRoom) {
     return () => {
       canvas.removeEventListener('webglcontextrestored', shoot)
       for (const m of room.glossy) m.envMap = null
-      target.dispose()
+      targets.forEach((t) => t.dispose())
     }
   }, [gl, room])
-  return probe
+  return probes
 }
 
 function Mirror() {
@@ -48,10 +58,10 @@ function Mirror() {
     const { x } = plan.fitting
     const wide = x[3] - x[0] + 1.05
     const m = new Reflector(new THREE.PlaneGeometry(wide, 2.36), {
-      textureWidth: 1024,
-      textureHeight: Math.round((1024 * 2.36) / wide),
+      textureWidth: 896,
+      textureHeight: Math.round((896 * 2.36) / wide),
       color: 0xb9bab6,
-      multisample: 4,
+      multisample: 2,
     })
     m.position.set((x[0] + x[3]) / 2, 1.45, -plan.room.z + 0.045)
     return m
@@ -76,7 +86,6 @@ export function ShopScene({
   turn,
   outfits,
   shown,
-  here,
   onPick,
   onArrive,
 }: {
@@ -88,19 +97,12 @@ export function ShopScene({
   outfits: Outfit[]
   /** the piece each display holds up */
   shown: Outfit[]
-  here: number | null
   onPick: (t: Target) => void
   onArrive: () => void
 }) {
-  const probe = useProbe(room)
+  const probes = useProbes(room)
   const ring = useRef<THREE.Mesh>(null)
   const gl = useThree((s) => s.gl)
-
-  useEffect(() => {
-    gl.localClippingEnabled = true
-    gl.toneMapping = THREE.NeutralToneMapping
-    gl.toneMappingExposure = 0.8
-  }, [gl])
 
   // a drag is a look around, not a choice
   const pick = (t: Target) => (e: ThreeEvent<MouseEvent>) => {
@@ -139,10 +141,7 @@ export function ShopScene({
         <meshBasicMaterial color="#fff6e6" transparent opacity={0.8} depthWrite={false} />
       </mesh>
 
-      {/* window light on cloth and skin; the room carries its own */}
-      <directionalLight position={[-6, 4.6, 3.4]} intensity={2} color="#fff6ea" />
-
-      {probe && (
+      {probes && (
         <>
           {plan.places.map((place, i) => {
             const rail = place.kind === 'rail'
@@ -150,8 +149,7 @@ export function ShopScene({
             const side = Math.abs(place.face) === 90
             return (
               <group key={place.slug}>
-                <Hero place={place} outfit={shown[i]} probe={probe} room={room} near={here === i} />
-                {rail && <RailStock place={place} probe={probe} room={room} />}
+                <Display place={place} outfit={shown[i]} probe={probes.places[i]} room={room} visitor={position} />
                 <mesh
                   position={[x, 1.3, z]}
                   visible={false}
@@ -169,7 +167,7 @@ export function ShopScene({
               <Figure
                 index={i}
                 outfit={outfits[i]}
-                probe={probe}
+                probe={probes.fitting}
                 room={room}
                 turn={turn}
                 onPick={pick({ kind: 'figure', index: i })}

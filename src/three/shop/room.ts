@@ -1,73 +1,83 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
-import glbUrl from '../../assets/shop/shop.glb?url'
+import glbUrl from '../../assets/shop/room.bin?url'
 import floorLight from '../../assets/shop/shop-floor.webp'
 import shellLight from '../../assets/shop/shop-shell.webp'
 import parquet from '../../assets/shop/parquet.jpg'
 import parquetRough from '../../assets/shop/parquet-rough.jpg'
 import parquetNormal from '../../assets/shop/parquet-normal.jpg'
+import plasterTone from '../../assets/shop/plaster.jpg'
 import plasterNormal from '../../assets/shop/plaster-normal.jpg'
 import oak from '../../assets/shop/oak.jpg'
-
-/** Lightmaps hold up to this brightness; stacks keep theirs per vertex. Both match the bake. */
-const LIGHT_RANGE = 4
-const STACK_RANGE = 2.5
+import oakRough from '../../assets/shop/oak-rough.jpg'
+import jersey from '../../assets/shop/jersey-normal.jpg'
+import street from '../../assets/shop/street.webp'
+import clothUrl from '../../assets/shop/cloth.bin?url'
+import { LIGHT_RANGE, tracedLight } from './light'
 
 export type ShopRoom = {
   scene: THREE.Group
   floor: THREE.Mesh
-  railShirt: THREE.BufferGeometry
   hanger: THREE.BufferGeometry
   hook: THREE.BufferGeometry
-  /** skin and trousers for figures a to d */
-  figures: { skin: THREE.BufferGeometry; trousers: THREE.BufferGeometry }[]
+  /** the size runs on the rails, one mesh per product and colour */
+  stock: { slug: string; colour: number; geometry: THREE.BufferGeometry }[]
+  /** body and trousers for figures a to d */
+  figures: { body: THREE.BufferGeometry; trousers: THREE.BufferGeometry }[]
+  cloth: Cloth
   /** materials that mirror the room once its probe exists */
   glossy: THREE.MeshStandardMaterial[]
 }
 
-/** The light is baked, so lamps must not light the room twice and the probe only adds reflections. */
-function baked(mat: THREE.MeshStandardMaterial) {
-  mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <lights_fragment_maps>',
-        `#include <lights_fragment_maps>
-#if defined( RE_IndirectDiffuse ) && defined( USE_ENVMAP )
-  iblIrradiance = vec3(0.0);
-#endif`,
-      )
-      .replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-reflectedLight.directDiffuse = vec3(0.0);
-reflectedLight.directSpecular = vec3(0.0);`,
-      )
-  }
-  mat.customProgramCacheKey = () => 'ever-baked'
-  return mat
+/** Per vertex of the shared shirt: how it hangs, how it creases when worn, and the light it was traced in. */
+export type Cloth = {
+  hung: Float32Array
+  creases: Float32Array
+  /** one per display, in the order of the plan, then one per figure */
+  light: Uint8Array[]
 }
 
-/** What the windows and the door look out on: an overexposed street, as a camera indoors sees it. */
-function daylight() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 4
-  canvas.height = 256
-  const ctx = canvas.getContext('2d')!
-  const sky = ctx.createLinearGradient(0, 0, 0, 256)
-  sky.addColorStop(0, '#b9d2ea')
-  sky.addColorStop(0.47, '#f4f7f8')
-  sky.addColorStop(0.53, '#e6dfd2')
-  sky.addColorStop(1, '#b3a895')
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, 4, 256)
-  const map = new THREE.CanvasTexture(canvas)
-  map.colorSpace = THREE.SRGBColorSpace
+/** Layout written by tools/shop/pack.py: hung and creases as int16 triples, then ten light layers of byte triples. */
+function unpackCloth(data: ArrayBuffer): Cloth {
+  const layers = plan.places.length + plan.fitting.x.length
+  const n = data.byteLength / (12 + 3 * layers)
+  const reach = 1.6 / 32767
+  const shape = (at: number) => Float32Array.from(new Int16Array(data, at, n * 3), (v) => v * reach)
+  return {
+    hung: shape(0),
+    creases: shape(n * 6),
+    light: Array.from({ length: layers }, (_, i) => new Uint8Array(data, n * 12 + i * n * 3, n * 3)),
+  }
+}
+
+/** The street outside, a stop or two brighter than the room, as a camera indoors sees it. */
+function outside(map: THREE.Texture) {
+  map.wrapS = THREE.RepeatWrapping
   const mat = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide })
-  mat.color.setScalar(2.4)
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 26, 24, 1, true), mat)
+  mat.color.setScalar(3.4)
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(30, 48, 32), mat)
   mesh.position.y = 1.6
+  mesh.rotation.y = Math.PI * 0.5
   return mesh
+}
+
+/** The file stores positions as short integers under a scaled node; used on its own, a shape needs real metres. */
+function unpacked(mesh: THREE.Mesh) {
+  const from = mesh.geometry.getAttribute('position')
+  const metres = new Float32Array(from.count * 3)
+  for (let i = 0; i < from.count; i++) metres.set([from.getX(i), from.getY(i), from.getZ(i)], i * 3)
+  mesh.geometry.setAttribute('position', new THREE.BufferAttribute(metres, 3).applyMatrix4(mesh.matrixWorld))
+  mesh.geometry.computeBoundingSphere()
+  mesh.geometry.computeBoundingBox()
+  return mesh.geometry
+}
+
+/** The models are gzipped by us: not every host compresses unknown file types. */
+async function unzip(url: string) {
+  const r = await fetch(url)
+  if (!r.ok || !r.body) throw new Error(`${url}: ${r.status}`)
+  return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 
 async function load(): Promise<ShopRoom> {
@@ -88,93 +98,141 @@ async function load(): Promise<ShopRoom> {
     t.anisotropy = 4
     return t
   }
-  const [gltf, onFloor, onShell, wood, woodRough, woodNormal, plaster, veneer] = await Promise.all([
-    new GLTFLoader().loadAsync(glbUrl),
-    light(floorLight),
-    light(shellLight),
-    texture(parquet, 0.55, true),
-    texture(parquetRough, 0.55),
-    texture(parquetNormal, 0.55),
-    texture(plasterNormal, 0.5),
-    texture(oak, 0.8, true),
-  ])
+  const [gltf, onFloor, onShell, wood, woodRough, woodNormal, tone, plaster, veneer, veneerRough, knit, view, cloth] =
+    await Promise.all([
+      unzip(glbUrl).then((data) => new GLTFLoader().parseAsync(data, '')),
+      light(floorLight),
+      light(shellLight),
+      texture(parquet, 0.55, true),
+      texture(parquetRough, 0.55),
+      texture(parquetNormal, 0.55),
+      texture(plasterTone, 0.3),
+      texture(plasterNormal, 0.3),
+      texture(oak, 0.9, true),
+      texture(oakRough, 0.9),
+      texture(jersey, 5),
+      texture(street, 1, true),
+      unzip(clothUrl),
+    ])
 
   const lightMapIntensity = LIGHT_RANGE * Math.PI
   const scene = new THREE.Group()
   const glossy: THREE.MeshStandardMaterial[] = []
   const shapes = new Map<string, THREE.BufferGeometry>()
+  const stock: ShopRoom['stock'] = []
   let floor!: THREE.Mesh
   const meshes: THREE.Mesh[] = []
   gltf.scene.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh)
   })
 
+  const wool = (color: THREE.ColorRepresentation) => {
+    const mat = tracedLight(new THREE.MeshStandardMaterial({ color, roughness: 0.95, normalMap: knit }), true)
+    mat.normalScale.setScalar(1.1)
+    return mat
+  }
+
   for (const mesh of meshes) {
     const source = mesh.material as THREE.MeshStandardMaterial
-    const part = mesh.name.split('_')[0]
-    if (['fig', 'trs', 'rail', 'hanger', 'hook'].includes(part)) {
-      shapes.set(mesh.name, mesh.geometry)
+    // the traced light travels as vertex colour; it is light, not paint
+    const traced = mesh.geometry.getAttribute('color') as THREE.BufferAttribute | undefined
+    if (traced) {
+      mesh.geometry.deleteAttribute('color')
+      mesh.geometry.setAttribute('light', traced)
+    }
+    // a mesh with several materials arrives as a named group of parts
+    const name = mesh.parent === gltf.scene ? mesh.name : mesh.parent!.name
+    mesh.updateWorldMatrix(true, false)
+    const part = name.split('_')[0]
+    if (part === 'rail') {
+      const [, slug, colour] = name.split('_')
+      stock.push({ slug, colour: Number(colour), geometry: unpacked(mesh) })
       continue
     }
+    if (['fig', 'trs', 'hanger', 'hook'].includes(part)) {
+      shapes.set(name, unpacked(mesh))
+      continue
+    }
+    let mat: THREE.Material
     if (part === 'floor') {
       floor = mesh
-      const mat = baked(
+      mat = tracedLight(
         new THREE.MeshStandardMaterial({
           map: wood,
-          color: new THREE.Color(0.95, 1, 1.14),
+          color: new THREE.Color(1.02, 1.12, 1.32), // the photograph is of an oiled floor; this one is soaped oak
           roughnessMap: woodRough,
           normalMap: woodNormal,
-          normalScale: new THREE.Vector2(0.5, 0.5),
-          roughness: 0.75,
+          normalScale: new THREE.Vector2(0.35, 0.35),
+          roughness: 0.52,
           lightMap: onFloor,
           lightMapIntensity,
         }),
       )
-      glossy.push(mat)
-      mesh.material = mat
-    } else if (source.name.startsWith('cloth')) {
-      const mat = new THREE.MeshBasicMaterial({ vertexColors: true })
-      mat.color.copy(source.color).multiply(new THREE.Color(0.93, 1, 1.22)).multiplyScalar(STACK_RANGE) // same white balance as the light maps
-      mesh.material = mat
+      glossy.push(mat as THREE.MeshStandardMaterial)
+    } else if (part === 'glow') {
+      mat = new THREE.MeshBasicMaterial()
+      ;(mat as THREE.MeshBasicMaterial).color.setRGB(14, 11.5, 8.6)
+    } else if (part === 'stacks') {
+      mat = wool(source.color)
+      glossy.push(mat as THREE.MeshStandardMaterial) // without a probe the traced light is never applied
+    } else if (part === 'prop') {
+      const made = tracedLight(source, true)
+      made.side = source.alphaTest > 0 || source.transparent ? THREE.DoubleSide : source.side
+      if (source.transparent) {
+        made.transparent = false
+        made.alphaTest = 0.5
+      }
+      glossy.push(made)
+      mat = made
     } else {
-      const mat = baked(
+      const byVertex = part.startsWith('stock')
+      const made = tracedLight(
         new THREE.MeshStandardMaterial({
           color: source.color,
           roughness: source.roughness,
           metalness: source.metalness,
-          lightMap: onShell,
-          lightMapIntensity,
+          ...(byVertex ? {} : { lightMap: onShell, lightMapIntensity }),
         }),
+        byVertex,
       )
-      if (source.name === 'oak') {
-        mat.map = veneer
-        mat.color.setRGB(0.95, 1, 1.12)
+      if (source.name === 'metal') made.color.set('#a39b8c') // brushed nickel
+      if (source.name === 'oak' && !byVertex) {
+        made.map = veneer
+        made.roughnessMap = veneerRough
+        made.roughness = 0.85
+        made.color.setRGB(1.35, 1.38, 1.42)
       }
-      // painted walls sit back so the garments carry the colour
-      if (source.name.startsWith('panel')) mat.color.lerp(new THREE.Color('#8f8a80'), 0.38)
-      if (source.name === 'plaster' || source.name.startsWith('panel')) {
-        mat.normalMap = plaster
-        mat.normalScale.setScalar(0.35)
+      if (source.name === 'plaster' || source.name === 'stone' || source.name.startsWith('panel')) {
+        made.map = tone
+        made.normalMap = plaster
+        made.normalScale.setScalar(0.5)
+        made.color.multiplyScalar(1.12)
       }
-      if (source.metalness > 0.5 || ['oak', 'stone'].includes(source.name)) glossy.push(mat)
-      mesh.material = mat
+      if (source.name === 'rug' || source.name === 'cushion') {
+        made.normalMap = knit
+        made.normalScale.setScalar(1.4)
+      }
+      glossy.push(made)
+      mat = made
     }
+    mesh.material = mat
+    mesh.matrix.copy(mesh.matrixWorld)
     mesh.matrixAutoUpdate = false
-    mesh.updateMatrix()
     scene.add(mesh)
   }
-  scene.add(daylight())
+  scene.add(outside(view))
 
   return {
     scene,
     floor,
-    railShirt: shapes.get('rail_shirt')!,
     hanger: shapes.get('hanger')!,
     hook: shapes.get('hook')!,
+    stock,
     figures: ['a', 'b', 'c', 'd'].map((k) => ({
-      skin: shapes.get(`fig_${k}`)!,
+      body: shapes.get(`fig_${k}`)!,
       trousers: shapes.get(`trs_${k}`)!,
     })),
+    cloth: unpackCloth(cloth),
     glossy,
   }
 }

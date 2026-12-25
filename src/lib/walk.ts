@@ -6,7 +6,7 @@ type Rect = { x0: number; x1: number; z0: number; z1: number }
 
 const BODY = 0.34 // half a person, kept clear of everything
 const CELL = 0.2
-const PACE = 1.5 // metres per second, an easy walk
+const PACE = 1.3 // metres per second, an easy walk
 
 const around = ([x, z]: number[], w: number, d: number): Rect => ({
   x0: x - w / 2 - BODY,
@@ -15,11 +15,12 @@ const around = ([x, z]: number[], w: number, d: number): Rect => ({
   z1: z + d / 2 + BODY,
 })
 
-const { room, fitting, table, counter, bench, places } = plan
+const { room, fitting, table, counter, bench, places, props } = plan
 const solids: Rect[] = [
   around(table.at, table.size[0], table.size[1]),
   around(counter.at, counter.size[0], counter.size[1]),
   around(bench.at, bench.size[0], bench.size[1]),
+  ...props.map((p) => around(p.at, p.size[0], p.size[1])),
   { x0: -room.x, x1: fitting.x[3] + 0.6 + BODY, z0: -room.z, z1: fitting.z + 0.75 + BODY },
   ...places.map((p) =>
     p.kind === 'rail'
@@ -146,28 +147,26 @@ export function route(from: Spot, to: Spot): Spot[] {
   return line
 }
 
-export type Walk = { points: Spot[]; at: number[]; length: number; seconds: number }
+export type Walk = { points: Spot[]; at: number[]; length: number }
 
 export function plotWalk(points: Spot[]): Walk {
   const at = [0]
   for (let i = 1; i < points.length; i++)
     at.push(at[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z))
   const length = at[at.length - 1]
-  // long crossings pick up the pace instead of making the visitor wait
-  return { points, at, length, seconds: Math.min(5, Math.max(0.9, length / PACE + 0.7)) }
+  return { points, at, length }
 }
 
-/** Share of the walk covered at share `u` of its time: a step off, an even pace, a settling stop. */
-export function gait(u: number, ramp = 0.3): number {
-  if (u <= 0) return 0
-  if (u >= 1) return 1
-  if (u > 1 - ramp) return 1 - gait(1 - u, ramp)
-  if (u >= ramp) return (ramp / 2 + u - ramp) / (1 - ramp)
-  const x = u / ramp
-  return (ramp * (x ** 3 - x ** 4 / 2)) / (1 - ramp)
+/** Speed a moment later, with `left` metres to go: picks up over a step or two, brakes early, settles. */
+export function pace(speed: number, left: number, dt: number): number {
+  if (left <= 0) return 0
+  // long crossings are walked more briskly
+  const top = PACE + Math.min(0.7, Math.max(0, left - 3) * 0.14)
+  // a person gathers speed at about 1.7 m/s² and stops at about 1.2
+  return Math.min(top, speed + 1.7 * dt, Math.sqrt(2.4 * left), left * 3 + 0.02)
 }
 
-/** Position and heading at a distance along the walk. */
+/** Position at a distance along the walk. */
 export function along(walk: Walk, distance: number) {
   const { points, at } = walk
   let i = 1
@@ -176,5 +175,5 @@ export function along(walk: Walk, distance: number) {
   const q = points[i] ?? p
   const span = at[i] - at[i - 1] || 1
   const t = Math.min(1, Math.max(0, (distance - at[i - 1]) / span))
-  return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, dx: (q.x - p.x) / span, dz: (q.z - p.z) / span }
+  return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }
 }
