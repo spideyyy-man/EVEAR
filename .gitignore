@@ -4,4 +4,8 @@ proof-final/
 _probe.mjs
 _s*.jpg
 *.log
+*.tsbuildinfo
 shots.mjs
+.env*
+!.env.example
+.vercel/

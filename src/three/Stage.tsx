@@ -1,118 +1,165 @@
-import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { FABRICS } from '../lib/fabrics'
+import { getWeave } from '../lib/weave'
+import { air } from './air'
 import { CameraRig } from './CameraRig'
 import { StudioEnv } from './StudioEnv'
+import { TunnelArch } from './TunnelArch'
 import { Birth } from './scenes/Birth'
 import { LetterArch } from './scenes/LetterArch'
-import { Meaning } from './scenes/Meaning'
 import { ThreadScene } from './scenes/ThreadScene'
 import { FabricScene } from './scenes/FabricScene'
-import {
-  DetailScene,
-  ExpressionScene,
-  HumanScene,
-  PerspectivesScene,
-  ShapeScene,
-} from './scenes/Garment'
-import { ChoiceScene, CollectionScene } from './scenes/Collection'
+import { PresentationScene, ShapeScene } from './scenes/Garment'
+import { CollectionScene } from './scenes/Collection'
 import { Doorway } from './scenes/Doorway'
 import { Showroom } from './scenes/Showroom'
 import { Memory } from './scenes/Memory'
-import { useSceneIndex, view } from '../lib/scenes'
+import {
+  CINEMATIC_COUNT,
+  SCENES,
+  SCENE_BG,
+  clamp01,
+  easeCamera,
+  useMemoryReady,
+  useSceneIndex,
+  view,
+} from '../lib/scenes'
 
 const SCENE_COMPONENTS = [
-  Birth,
-  LetterArch,
-  Meaning,
-  ThreadScene,
-  FabricScene,
-  ShapeScene,
-  DetailScene,
-  HumanScene,
-  ExpressionScene,
-  PerspectivesScene,
-  CollectionScene,
-  ChoiceScene,
-  Doorway,
-  Showroom,
-  Memory,
+  Birth, // 00 opening
+  LetterArch, // 01 logo
+  ThreadScene, // 02 weaving
+  FabricScene, // 03 fabric
+  ShapeScene, // 04 formation
+  PresentationScene, // 05 presentation
+  CollectionScene, // 06 collection
+  Doorway, // 07 entrance
+  Showroom, // 08 showroom
+  Memory, // 09 ending
 ]
 
-/**
- * One base surface per chapter, straight from the art direction:
- * chalk for editorial shots, porcelain for the studio, oat for the weave and
- * the ending, and one deliberate ink room for the manifesto.
- */
-const BASE = [
-  '#f2efe8', // 01 opening
-  '#e8e3d9', // 02 logo
-  '#f2efe8', // 03 meaning
-  '#d5cabb', // 04 weaving
-  '#f2efe8', // 05 fabric
-  '#e8e3d9', // 06 shirt formation
-  '#f2efe8', // 07 detail
-  '#f2efe8', // 08 body
-  '#282722', // 09 manifesto (intentional dark room)
-  '#e8e3d9', // 10 perspectives
-  '#e8e3d9', // 11 collection
-  '#f2efe8', // 12 your choice
-  '#d5cabb', // 13 threshold
-  '#e8e3d9', // 14 showroom
-  '#d5cabb', // 15 memory
-]
-
-const smoothstep = (t: number) => t * t * (3 - 2 * t)
-
-/**
- * One atmosphere. The background crosses to the next room during the tail of
- * each shot, on the same clock as the camera, so no frame cuts to a new colour.
- */
+/** Carries the scene colour, fog and a tinted sky light smoothly from one scene to the next. */
 function Atmosphere() {
   const scene = useThree((s) => s.scene)
-  const current = useMemo(() => new THREE.Color(BASE[0]), [])
-  const next = useMemo(() => new THREE.Color(BASE[1]), [])
-  const fog = useMemo(() => new THREE.Fog(BASE[0], 16, 52), [])
+  const sky = useRef<THREE.HemisphereLight>(null)
+  const next = useMemo(() => new THREE.Color(), [])
+  const fog = useMemo(() => new THREE.Fog(SCENE_BG[0], 7, 36), [])
 
   useEffect(() => {
-    scene.background = current
+    scene.background = air
     scene.fog = fog
     return () => {
       scene.background = null
       scene.fog = null
     }
-  }, [scene, current, fog])
+  }, [scene, fog])
 
   useFrame(() => {
-    const i = Math.min(view.index, BASE.length - 1)
-    const j = Math.min(i + 1, BASE.length - 1)
-    const TAIL = 0.34
-    const raw = THREE.MathUtils.clamp((view.local - (1 - TAIL)) / TAIL, 0, 1)
-    const k = smoothstep(raw)
-    current.set(BASE[i]).lerp(next.set(BASE[j]), k)
-    fog.color.copy(current)
-    // A light room gets a long lens, an ink room closes in.
-    const dark = i === 8 || (i === 7 && raw > 0.5)
-    fog.near = dark ? 10 : 16
-    fog.far = dark ? 34 : 54
+    const progress = THREE.MathUtils.clamp(view.progress, 0, CINEMATIC_COUNT)
+    const i = Math.min(Math.floor(progress), SCENE_BG.length - 1)
+    const j = Math.min(i + 1, SCENE_BG.length - 1)
+
+    air.set(SCENE_BG[i]).lerp(next.set(SCENE_BG[j]), THREE.MathUtils.smoothstep(progress - i, 0.72, 1))
+    fog.color.copy(air)
+
+    // the room's colour bounces softly onto everything in it
+    if (sky.current) {
+      sky.current.color
+        .copy(air)
+        .multiplyScalar(1 / Math.max(air.r, air.g, air.b))
+        .lerp(next.set('#ffffff'), 0.45)
+    }
+
+    // Dynamic depth fog: tight atmospheric falloff in tunnel (7..36), opening out to gallery (16..56)
+    const galleryBlend = easeCamera(clamp01((progress - 1.55) / 4.5))
+    fog.near = THREE.MathUtils.lerp(7, 16, galleryBlend)
+    fog.far = THREE.MathUtils.lerp(36, 56, galleryBlend)
   })
 
+  return <hemisphereLight ref={sky} args={['#ffffff', '#2a2320', 0.3]} />
+}
+
+/** Lowers the pixel ratio when frames run long. It never climbs back, so it cannot flicker. */
+function AdaptiveDpr({ dpr, onSlow }: { dpr: number; onSlow: (dpr: number) => void }) {
+  const run = useRef({ time: 0, frames: 0 })
+  useFrame((_, delta) => {
+    // a hidden tab or a scene mounting is not a slow device
+    if (delta > 1) return
+    const r = run.current
+    r.time += delta
+    if (++r.frames < 60) return
+    if (r.time / r.frames > 1 / 40 && dpr > 0.75) onSlow(Math.max(0.75, dpr * 0.8))
+    r.time = r.frames = 0
+  })
   return null
 }
 
-function SceneRouter() {
-  const index = useSceneIndex()
-  const Active = SCENE_COMPONENTS[Math.min(index, SCENE_COMPONENTS.length - 1)]
-  return <Active key={index} />
+function SceneSlot({ index, Comp }: { index: number; Comp: React.ComponentType }) {
+  const group = useRef<THREE.Group>(null)
+
+  useFrame(() => {
+    if (!group.current || index < 6) return
+    if (index === 6) {
+      // PresentationScene stays visible up to 6.02; hand off at 6.02 without double lighting
+      group.current.visible = view.progress >= 6.02 && view.progress < 7.0
+      return
+    }
+    if (index === 8) {
+      // Showroom hands off cleanly to Memory at 8.98
+      group.current.visible = view.progress >= 8.0 && view.progress < 8.98
+      return
+    }
+    if (index === 9) {
+      group.current.visible = view.progress >= 8.98
+      return
+    }
+    const active = Math.min(Math.floor(view.progress), CINEMATIC_COUNT - 1)
+    group.current.visible = active === index
+  })
+
+  if (index < 6) {
+    // Scenes 01..06 manage overlapping handoff visibility directly in useFrame
+    return <Comp />
+  }
+
+  return (
+    <group ref={group} visible={false}>
+      <Comp />
+    </group>
+  )
 }
 
+function SceneRouter() {
+  const activeIndex = useSceneIndex()
+  const memoryReady = useMemoryReady()
+  return (
+    <>
+      {SCENE_COMPONENTS.map((Comp, i) => {
+        if (i === 9) {
+          if (!memoryReady) return null
+          return <SceneSlot key={SCENES[i].id} index={i} Comp={Comp} />
+        }
+        if (Math.abs(i - activeIndex) > 1) return null
+        return <SceneSlot key={SCENES[i].id} index={i} Comp={Comp} />
+      })}
+    </>
+  )
+}
+
+let webgl: boolean | null = null
+
 function webglAvailable(): boolean {
+  if (webgl !== null) return webgl
   try {
-    const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    const gl = document.createElement('canvas').getContext('webgl2')
+    webgl = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
   } catch {
-    return false
+    webgl = false
   }
+  return webgl
 }
 
 class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -127,7 +174,7 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
           <p className="display">The story needs WebGL.</p>
           <p>
             Your browser cannot show the 3D scenes. The collection and the store
-            below still work — every garment, colour, size and the cart are
+            below still work: every garment, colour, size and the cart are
             fully usable without 3D.
           </p>
         </div>
@@ -138,12 +185,19 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
 }
 
 export function Stage({ active = true }: { active?: boolean }) {
-  // A heavy scene at 2x pixel density on a 4K screen is the quickest way to
-  // lose the frame rate. The cloth still reads well at these caps.
-  const dpr = useMemo<[number, number]>(() => {
-    const isSmall = window.innerWidth < 820
-    const cap = isSmall ? 1.15 : 1.6
-    return [1, Math.min(window.devicePixelRatio || 1, cap)]
+  const [dpr, setDpr] = useState(() => Math.min(Math.max(window.devicePixelRatio || 1, 1), 1.5))
+
+  // paint one weave at a time while the visitor is still in the tunnel, so no garment scene stalls
+  useEffect(() => {
+    if (!webglAvailable()) return
+    const kinds = Object.values(FABRICS).map((f) => f.weave)
+    let timer = window.setTimeout(function warm() {
+      const kind = kinds.shift()
+      if (!kind) return
+      getWeave(kind)
+      timer = window.setTimeout(warm, 250)
+    }, 1500)
+    return () => window.clearTimeout(timer)
   }, [])
 
   if (!webglAvailable()) {
@@ -152,7 +206,7 @@ export function Stage({ active = true }: { active?: boolean }) {
         <p className="display">The story needs WebGL.</p>
         <p>
           Your browser cannot show the 3D scenes. The collection and the store
-          below still work — every garment, colour, size and the cart are
+          below still work: every garment, colour, size and the cart are
           fully usable without 3D.
         </p>
       </div>
@@ -163,10 +217,9 @@ export function Stage({ active = true }: { active?: boolean }) {
     <StageBoundary>
       <Canvas
         dpr={dpr}
-        shadows
+        shadows="soft"
         frameloop={active ? 'always' : 'never'}
-        camera={{ position: [0, 0, 6.4], fov: 36, near: 0.05, far: 80 }}
-        performance={{ min: 0.7 }}
+        camera={{ position: [0, -0.14, 7.2], fov: 54, near: 0.05, far: 95 }}
         gl={{
           antialias: true,
           powerPreference: 'high-performance',
@@ -174,16 +227,16 @@ export function Stage({ active = true }: { active?: boolean }) {
           stencil: false,
         }}
         onCreated={({ gl }) => {
-          // Restrained exposure: white cloth keeps its folds, and nothing in
-          // the frame clips to a flat white.
-          gl.toneMapping = THREE.ACESFilmicToneMapping
-          gl.toneMappingExposure = 1.0
+          gl.toneMapping = THREE.NeutralToneMapping // keeps product hues true; ACES greys them
+          gl.toneMappingExposure = 1.25
         }}
       >
         <Suspense fallback={null}>
           <Atmosphere />
-          <StudioEnv intensity={0.8} />
+          <AdaptiveDpr dpr={dpr} onSlow={setDpr} />
+          <StudioEnv intensity={0.95} />
           <CameraRig />
+          <TunnelArch />
           <SceneRouter />
         </Suspense>
       </Canvas>

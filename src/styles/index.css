@@ -1,75 +1,97 @@
 @import 'tailwindcss';
 
 @theme {
-  /* ---------- Colour: EVER editorial system (source of truth) ----------
-     Chalk 55% · Porcelain 20% · Ink 12% · Oat/Stone 8% · Walnut 4% ·
-     Moss + Bronze 1%. No bloom, no gold, no sepia wash. */
-  --color-chalk: #f2efe8;
-  --color-porcelain: #e8e3d9;
-  --color-oat: #d5cabb;
-  --color-stone: #b9ae9c;
-  --color-ink: #282722;
-  --color-walnut: #454139;
-  --color-moss: #777a65;
-  --color-bronze: #9b8061;
-  --color-paper: #ffffff;
+  /* ---------- Colour: EVER Dark Obsidian & Champagne Atelier tokens ---------- */
+  --color-chalk: #090a0d;
+  --color-porcelain: #111318;
+  --color-oat: #1a1d24;
+  --color-stone: #2b303b;
+  --color-ink: #f3efe6;
+  --color-walnut: #a5a8b0;
+  --color-moss: #747984;
+  --color-bronze: #c9ad82;
 
-  /* Legacy token names, mapped onto the palette above so every existing
-     surface follows the system. */
-  --color-chalk-deep: #e8e3d9;
-  --color-ivory: #f2efe8;
-  --color-ivory-soft: #e8e3d9;
-  --color-ivory-deep: #e8e3d9;
-  --color-espresso: #282722;
-  --color-charcoal: #454139;
-  --color-graphite: #454139;
-  --color-graphite-soft: #777a65;
-  --color-sand: #d5cabb;
-  --color-olive: #777a65;
-  --color-terracotta: #9b8061;
-  --color-champagne: #9b8061;
-  --color-champagne-deep: #777a65;
-  --color-silver: #b9ae9c;
-  --color-night: #454139;
+  /* Semantic dark atelier tokens mapped for Tailwind utilities */
+  --color-obsidian: #090a0d;
+  --color-charcoal: #111318;
+  --color-graphite: #1a1d24;
+  --color-slate-border: #2b303b;
+  --color-ivory: #f3efe6;
+  --color-silver: #a5a8b0;
+  --color-ash: #747984;
+  --color-champagne: #c9ad82;
+  --color-platinum: #c7d3df;
+  --color-bronze-deep: #8e734e;
 
-  /* ---------- Type ----------
-     Cormorant Garamond: editorial display. Manrope: body and UI.
-     IBM Plex Mono: product metadata only. */
-  --font-display: 'Cormorant Garamond', 'Times New Roman', Georgia, serif;
-  --font-body: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
-  --font-ui: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
-  --font-wordmark: 'Manrope', 'Helvetica Neue', Arial, sans-serif;
-  --font-meta: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  /* Legacy aliases mapped strictly onto the Dark Atelier palette */
+  --color-paper: #090a0d;
+  --color-chalk-deep: #111318;
+  --color-ivory-soft: #a5a8b0;
+  --color-ivory-deep: #747984;
+  --color-espresso: #f3efe6;
+  --color-graphite-soft: #a5a8b0;
+  --color-sand: #2b303b;
+  --color-olive: #c9ad82;
+  --color-terracotta: #8e734e;
+  --color-champagne-deep: #8e734e;
+  --color-night: #111318;
 
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 6px;
+  /* ---------- Typography ---------- */
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  --font-body: var(--font-sans);
+  --font-ui: var(--font-sans);
+  --font-wordmark: var(--font-sans);
+  --font-meta: var(--font-mono);
+
+  /* Pattern table: square architectural geometry */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
   --radius-pill: 999px;
+
+  --color-rule: rgba(243, 239, 230, 0.14);
+  --color-rule-soft: rgba(243, 239, 230, 0.08);
+  --measure: 8px;
 
   --ease-camera: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-ui: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-evear: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @layer base {
   :root {
-    color-scheme: light;
+    color-scheme: dark;
     --evear-progress: 0;
+
+    --bg-obsidian: #090a0d;
+    --bg-charcoal: #111318;
+    --bg-graphite: #1a1d24;
+    --border-slate: #2b303b;
+    --text-ivory: #f3efe6;
+    --text-silver: #a5a8b0;
+    --text-ash: #747984;
+    --accent-champagne: #c9ad82;
+    --accent-platinum: #c7d3df;
+    --accent-bronze: #8e734e;
   }
 
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: auto;
     scrollbar-width: thin;
-    scrollbar-color: rgba(119, 122, 101, 0.5) transparent;
+    scrollbar-color: rgba(201, 173, 130, 0.35) #090a0d;
   }
 
   body {
     margin: 0;
-    background: var(--color-chalk);
-    color: var(--color-ink);
-    font-family: var(--font-body);
-    font-size: 15px;
+    background: #090a0d;
+    color: #f3efe6;
+    font-family: var(--font-sans);
+    font-size: clamp(14px, 1.042vw, 16px);
     font-weight: 400;
     line-height: 1.65;
     letter-spacing: -0.002em;
@@ -80,13 +102,18 @@
   }
 
   ::selection {
-    background: var(--color-moss);
-    color: var(--color-chalk);
+    background: var(--accent-champagne);
+    color: var(--bg-obsidian);
   }
 
   :focus-visible {
-    outline: 1px solid var(--color-moss);
+    outline: 1px solid var(--accent-champagne);
     outline-offset: 4px;
+  }
+
+  /* containers that receive focus from script, never from Tab */
+  [tabindex='-1']:focus-visible {
+    outline: none;
   }
 
   button,
@@ -103,23 +130,23 @@
     width: 10px;
   }
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: #090a0d;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(155, 128, 97, 0.34);
+    background: rgba(201, 173, 130, 0.28);
     border-radius: 99px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(155, 128, 97, 0.52);
+    background: rgba(201, 173, 130, 0.48);
   }
 }
 
 @layer components {
-  /* ---------- Typography scale (desktop values hold at 1440px) ---------- */
+  /* ---------- Typography scale (exact px targets at 1440px) ---------- */
   .display {
     font-family: var(--font-display);
     font-weight: 500;
-    letter-spacing: -0.012em;
+    letter-spacing: -0.025em;
     line-height: 1.02;
     text-wrap: pretty;
   }
@@ -127,120 +154,129 @@
   .display-tight {
     font-family: var(--font-display);
     font-weight: 500;
-    letter-spacing: -0.014em;
+    letter-spacing: -0.025em;
     line-height: 0.92;
   }
 
-  /* Hero: 76 / 0.98 at 1440 */
+  /* Hero headline: 76px at 1440px */
   .type-hero {
     font-family: var(--font-display);
+    font-size: clamp(42px, 5.278vw, 84px);
     font-weight: 500;
-    font-size: clamp(2.6rem, 1.4rem + 3.1vw, 4.75rem);
     line-height: 0.98;
-    letter-spacing: -0.018em;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
   }
 
-  /* Scene headline: 54 / 1.02 at 1440 */
+  /* Scene headline: 54px at 1440px */
   .type-scene {
     font-family: var(--font-display);
+    font-size: clamp(34px, 3.75vw, 60px);
     font-weight: 500;
-    font-size: clamp(2.05rem, 1.2rem + 1.95vw, 3.375rem);
     line-height: 1.02;
-    letter-spacing: -0.014em;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
   }
 
-  /* Secondary heading: Manrope 26 / 1.2 */
+  /* Secondary heading: 26px at 1440px */
   .type-sub {
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
+    font-size: clamp(20px, 1.806vw, 28px);
     font-weight: 500;
-    font-size: clamp(1.15rem, 0.95rem + 0.5vw, 1.625rem);
     line-height: 1.2;
     letter-spacing: -0.008em;
   }
 
-  /* Product name: 29 / 1.1 */
-  .type-product {
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 1.8125rem;
-    line-height: 1.1;
-    letter-spacing: -0.01em;
+  /* Body default: 15px at 1440px */
+  .type-body,
+  .lede,
+  .copy {
+    font-family: var(--font-sans);
+    font-size: clamp(14px, 1.042vw, 16px);
+    font-weight: 400;
+    line-height: 1.65;
+    letter-spacing: -0.002em;
+    text-wrap: pretty;
   }
 
-  /* Product price: 14 / 1.3 / 600 */
+  /* Product name: 29px at 1440px */
+  .type-product {
+    font-family: var(--font-display);
+    font-size: clamp(22px, 2.014vw, 32px);
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+  }
+
+  /* Product price: 14px */
   .type-price {
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
+    font-size: 14px;
     font-weight: 600;
-    font-size: 0.875rem;
     line-height: 1.3;
     font-variant-numeric: tabular-nums;
   }
 
-  .wordmark {
-    font-family: var(--font-wordmark);
-    font-weight: 700;
+  /* Metadata: IBM Plex Mono 10px */
+  .meta,
+  .annot {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
     text-transform: uppercase;
-    letter-spacing: 0.32em;
+    letter-spacing: 0.1em;
+  }
+
+  /* Navigation: Manrope 12px */
+  .nav-link {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .wordmark {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.28em;
     line-height: 1;
   }
 
   .eyebrow {
-    font-family: var(--font-ui);
-    font-size: 0.75rem;
+    font-family: var(--font-sans);
+    font-size: 12px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     font-weight: 600;
     line-height: 1.35;
-    color: color-mix(in oklab, currentColor 74%, transparent);
+    color: var(--text-silver);
   }
 
   .label {
-    font-family: var(--font-ui);
-    font-size: 0.8125rem;
-    letter-spacing: 0.06em;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    letter-spacing: 0.08em;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: 1.3;
   }
 
-  /* Navigation: 12 / 1.2 / 500 */
-  .nav-link {
-    font-family: var(--font-ui);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: 0.02em;
-  }
-
-  /* Metadata: IBM Plex Mono 10 / 1.4 */
-  /* Metadata: 11px so it stays readable on a laptop panel at arm's length. */
-  .meta {
-    font-family: var(--font-meta);
-    font-size: 0.6875rem;
-    font-weight: 400;
-    letter-spacing: 0.05em;
-    line-height: 1.45;
-    text-transform: uppercase;
-  }
-
-  .lede {
-    font-family: var(--font-body);
-    font-weight: 400;
-    font-size: 0.9375rem;
-    line-height: 1.65;
-    letter-spacing: -0.002em;
-    text-wrap: pretty;
-  }
-
-  .copy {
-    font-size: 0.9375rem;
-    line-height: 1.65;
-    letter-spacing: -0.002em;
-    text-wrap: pretty;
+  /* Subtle editorial left-side dark-vignette text-protection backdrop (no box edge) */
+  .editorial-vignette {
+    background: linear-gradient(
+      90deg,
+      rgba(7, 8, 11, 0.72) 0%,
+      rgba(7, 8, 11, 0.34) 55%,
+      rgba(7, 8, 11, 0) 100%
+    );
   }
 
   /* ---------- Surfaces ---------- */
   .hairline {
-    background: color-mix(in oklab, var(--color-ink) 12%, transparent);
+    background: var(--border-slate);
   }
 
   .btn-primary,
@@ -249,48 +285,58 @@
     align-items: center;
     justify-content: center;
     gap: 0.6rem;
-    padding: 0.95rem 1.65rem;
-    font-family: var(--font-ui);
-    font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    border-radius: var(--radius-xs);
+    padding: 0.9rem 1.5rem;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-radius: 0;
     transition:
-      background-color 0.4s var(--ease-ui),
-      color 0.4s var(--ease-ui),
-      border-color 0.4s var(--ease-ui),
-      transform 0.4s var(--ease-ui);
-    min-height: 46px;
+      background-color 0.22s var(--ease-out),
+      color 0.22s var(--ease-out),
+      border-color 0.22s var(--ease-out),
+      transform 0.12s var(--ease-out);
+    min-height: 44px;
     cursor: pointer;
   }
 
+  .btn-primary:active,
+  .btn-ghost:active {
+    transform: translateY(1px);
+  }
+
+  .btn-primary:focus-visible,
+  .btn-ghost:focus-visible {
+    outline: 1px solid var(--accent-champagne);
+    outline-offset: 3px;
+  }
+
   .btn-primary {
-    background: var(--color-ink);
-    color: var(--color-chalk);
-    border: 1px solid var(--color-ink);
+    background: var(--text-ivory);
+    color: var(--bg-obsidian);
+    border: 1px solid var(--text-ivory);
   }
 
   .btn-primary:hover {
-    background: var(--color-walnut);
-    border-color: var(--color-walnut);
-  }
-
-  .btn-primary:active {
-    transform: translateY(1px);
+    background: var(--accent-champagne);
+    border-color: var(--accent-champagne);
+    color: var(--bg-obsidian);
   }
 
   .btn-ghost {
     background: transparent;
-    color: inherit;
-    border: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+    color: var(--text-ivory);
+    border: 1px solid var(--border-slate);
   }
 
   .btn-ghost:hover {
-    border-color: currentColor;
+    border-color: var(--accent-champagne);
+    color: var(--text-ivory);
   }
 
   .light-ui {
-    color: var(--color-ink);
+    color: var(--text-ivory);
   }
 
   .tabular {
@@ -301,44 +347,56 @@
   .link-line {
     display: inline-block;
     padding-bottom: 2px;
-    border-bottom: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+    border-bottom: 1px solid rgba(201, 173, 130, 0.38);
     transition: border-color 0.35s var(--ease-ui);
   }
   .link-line:hover {
-    border-color: currentColor;
+    border-color: var(--accent-champagne);
+  }
+
+  .fold-line {
+    position: relative;
+    height: 1px;
+    background: var(--border-slate);
+  }
+
+  .fold-line::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 1px;
+    width: 32px;
+    background: var(--accent-champagne);
+  }
+
+  .spec {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.625rem 0;
+    border-top: 1px solid var(--color-rule-soft);
+  }
+
+  .spec dt {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-silver);
+  }
+
+  .spec dd {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--text-ivory);
   }
 }
 
-/* ---------- Scene copy: enters after the shot is stable, leaves before the
-   next one. Driven by scroll position, so it reverses cleanly. ---------- */
-@supports (animation-timeline: view()) {
-  .scene-copy {
-    animation: scene-copy linear both;
-    animation-timeline: view();
-    animation-range: cover 0% cover 100%;
-  }
-}
-
-@keyframes scene-copy {
-  0% {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  14% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  82% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  97% {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  100% {
-    opacity: 0;
-  }
+/* ---------- Scene copy containers (driven deterministically from JS view.progress) ---------- */
+[data-scene-copy] {
+  will-change: opacity, transform;
 }
 
 /* ---------- WebGL fallback ---------- */
@@ -351,19 +409,19 @@
   height: 100%;
   padding: 2rem;
   text-align: center;
-  color: var(--color-ink);
-  background: var(--color-chalk);
+  color: var(--text-ivory);
+  background: var(--bg-obsidian);
 }
 
 .stage-fallback p {
   max-width: 44ch;
   font-size: 0.95rem;
   line-height: 1.6;
-  color: color-mix(in oklab, var(--color-ink) 72%, transparent);
+  color: var(--text-silver);
 }
 
 .stage-fallback .display {
-  color: var(--color-ink);
+  color: var(--text-ivory);
   font-size: clamp(1.6rem, 3vw, 2.2rem);
 }
 
@@ -385,35 +443,6 @@ html.lenis body {
   overflow: hidden;
 }
 
-/* ---------- Scroll cue ---------- */
-.scroll-cue {
-  position: relative;
-  display: block;
-  width: 1px;
-  height: 72px;
-  overflow: hidden;
-  background: color-mix(in oklab, currentColor 20%, transparent);
-}
-
-.scroll-cue::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom, transparent, var(--color-bronze));
-  transform: translateY(-100%);
-  animation: cue-run 2.8s var(--ease-ui) infinite;
-}
-
-@keyframes cue-run {
-  0% {
-    transform: translateY(-100%);
-  }
-  60%,
-  100% {
-    transform: translateY(100%);
-  }
-}
-
 @layer utilities {
   .no-scrollbar {
     scrollbar-width: none;
@@ -431,5 +460,117 @@ html.lenis body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Cloth library ---------- */
+.cloth-room {
+  transition:
+    background-color 900ms var(--ease-camera),
+    color 500ms var(--ease-ui);
+}
+
+.cloth-room :focus-visible,
+.cloth-pick:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.cloth-word {
+  position: absolute;
+  left: 2.6vw;
+  top: clamp(120px, 17svh, 200px);
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: min(29vw, 46svh);
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.cloth-word > span {
+  display: block;
+  animation: cloth-word-in 900ms var(--ease-camera) both;
+}
+
+@media (max-width: 759px) {
+  .cloth-word {
+    left: 5vw;
+    top: auto;
+    bottom: 322px;
+    font-size: 19vw;
+  }
+}
+
+@media (max-width: 759px) and (max-height: 759px) {
+  .cloth-word {
+    display: none;
+  }
+}
+
+@keyframes cloth-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(12%);
+  }
+}
+
+/* full-bleed strip, so falling cloth passes behind the names */
+.cloth-picks {
+  min-width: 0;
+  margin-inline: calc(50% - 50vw);
+  padding-inline: calc(50vw - 50%);
+  transition: background-color 900ms var(--ease-camera);
+}
+
+.cloth-pick {
+  position: relative;
+  display: flex;
+  min-height: 60px;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cloth-pick::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0.12);
+  transform-origin: left;
+  transition: transform 600ms var(--ease-camera);
+}
+
+.cloth-pick:hover::before {
+  transform: scaleX(0.4);
+}
+
+.cloth-pick:has(:checked)::before {
+  transform: scaleX(1);
+}
+
+/* Walk-in shop: the room fades up like eyes adjusting, the card follows the visitor's stop. */
+.shop-in {
+  animation: shop-in 1400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.shop-card {
+  animation: shop-card 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes shop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes shop-card {
+  from {
+    opacity: 0;
+    margin-top: 14px;
   }
 }

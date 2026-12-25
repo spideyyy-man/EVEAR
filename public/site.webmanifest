@@ -1,0 +1,13 @@
+{
+  "name": "EVER Symbolic Wear",
+  "short_name": "EVER",
+  "description": "One thread becomes fabric. Six garments, cut from one letterform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090A0D",
+  "theme_color": "#090A0D",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

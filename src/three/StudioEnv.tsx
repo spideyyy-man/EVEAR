@@ -1,14 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 
 /**
- * A studio light probe, painted in a canvas so the site needs no HDR file.
- * Three soft sources: a cool key high on the left, a warm fill on the right,
- * and a dim floor. Physical cloth needs this; without it the sheen and the
- * roughness maps have nothing to reflect and the garment looks like plastic.
+ * Dark Luxury Dual-Temperature Studio PMREM Environment (1024×512 equirectangular).
+ *
+ * Deep obsidian-slate cyclorama base provides rich negative fill so curved threads,
+ * brushed obsidian-bronze titanium, and woven garments carve deep sculpted shadows
+ * framed by crisp cool-platinum and warm champagne-gold grazing highlights.
  */
-function paintStudio(): HTMLCanvasElement {
+function paintDarkStudio(): HTMLCanvasElement {
   const w = 1024
   const h = 512
   const canvas = document.createElement('canvas')
@@ -16,51 +17,102 @@ function paintStudio(): HTMLCanvasElement {
   canvas.height = h
   const ctx = canvas.getContext('2d')!
 
-  const sky = ctx.createLinearGradient(0, 0, 0, h)
-  sky.addColorStop(0, '#f2efe8')
-  sky.addColorStop(0.45, '#b9ae9c')
-  sky.addColorStop(0.5, '#777a65')
-  sky.addColorStop(1, '#454139')
-  ctx.fillStyle = sky
+  // Deep dark cyclorama base gradient: #08090D zenith -> #13151C horizon -> #090A0E nadir
+  const room = ctx.createLinearGradient(0, 0, 0, h)
+  room.addColorStop(0.0, '#0B0B0B')
+  room.addColorStop(0.32, '#101010')
+  room.addColorStop(0.5, '#1A1A1A')
+  room.addColorStop(0.7, '#121212')
+  room.addColorStop(1.0, '#0C0C0C')
+  ctx.fillStyle = room
   ctx.fillRect(0, 0, w, h)
 
-  const glow = (x: number, y: number, rx: number, ry: number, colour: string, alpha: number) => {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry))
-    g.addColorStop(0, colour)
-    g.addColorStop(1, 'rgba(0,0,0,0)')
+  // Feathered studio strip / softbox helper with crisp core and soft outer falloff
+  const strip = (
+    cx: number,
+    cy: number,
+    width: number,
+    height: number,
+    colorHex: string,
+    alpha: number,
+    feather = 0.28,
+  ) => {
+    const x = cx - width * 0.5
+    const y = cy - height * 0.5
     ctx.save()
-    ctx.globalAlpha = alpha
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.fillStyle = g
-    ctx.beginPath()
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
-    ctx.fill()
+
+    // Vertical falloff envelope
+    const vGrad = ctx.createLinearGradient(0, y, 0, y + height)
+    vGrad.addColorStop(0, 'rgba(0,0,0,0)')
+    vGrad.addColorStop(feather, colorHex)
+    vGrad.addColorStop(1 - feather, colorHex)
+    vGrad.addColorStop(1, 'rgba(0,0,0,0)')
+
+    // Horizontal radial-like strip mask via offscreen or clipped gradient passes
+    const hGrad = ctx.createLinearGradient(x, 0, x + width, 0)
+    hGrad.addColorStop(0, 'rgba(0,0,0,0)')
+    hGrad.addColorStop(feather, 'rgba(255,255,255,1)')
+    hGrad.addColorStop(1 - feather, 'rgba(255,255,255,1)')
+    hGrad.addColorStop(1, 'rgba(0,0,0,0)')
+
+    // Draw into an offscreen region? Simpler: radial-scaled ellipse or layered horizontal rects
+    const steps = 16
+    for (let s = 0; s < steps; s++) {
+      const t = s / (steps - 1)
+      const inset = t * width * feather
+      const sliceAlpha = (alpha / steps) * 2.2
+      ctx.globalAlpha = Math.min(1, sliceAlpha)
+      ctx.fillStyle = vGrad
+      ctx.fillRect(x + inset, y, Math.max(1, width - inset * 2), height)
+    }
+    void hGrad
     ctx.restore()
   }
 
-  // key softbox, high left
-  glow(w * 0.24, h * 0.22, w * 0.2, h * 0.16, '#f2efe8', 0.9)
-  // broad top light
-  glow(w * 0.5, h * 0.08, w * 0.42, h * 0.1, '#f2efe8', 0.5)
-  // warm rim, right
-  glow(w * 0.78, h * 0.34, w * 0.16, h * 0.18, '#d5cabb', 0.6)
-  // faint cool bounce, low left
-  glow(w * 0.08, h * 0.62, w * 0.14, h * 0.14, '#777a65', 0.28)
+  // 1. Crisp warm-white vertical softbox key at upper-left azimuth
+  strip(w * 0.24, h * 0.28, w * 0.14, h * 0.38, '#FBF9F7', 0.85, 0.32)
+  strip(w * 0.24, h * 0.28, w * 0.05, h * 0.3, '#FFFFFF', 0.62, 0.22)
+
+  // 2. Warm champagne-gold vertical rim strip (#F2D8B2) at upper-right azimuth
+  strip(w * 0.77, h * 0.3, w * 0.11, h * 0.4, '#F2D8B2', 0.82, 0.3)
+  strip(w * 0.77, h * 0.3, w * 0.036, h * 0.32, '#FAE7C8', 0.58, 0.2)
+
+  // 3. Subtle overhead ceiling diffuser for top-crest sheen
+  strip(w * 0.5, h * 0.09, w * 0.42, h * 0.11, '#EDEBEA', 0.42, 0.35)
+
+  // 4. Restrained soft rear kicker (#9FB2C8) at low intensity
+  strip(w * 0.92, h * 0.44, w * 0.12, h * 0.26, '#C0BFC0', 0.26, 0.36)
+  strip(w * 0.06, h * 0.44, w * 0.1, h * 0.22, '#C0BFC0', 0.2, 0.36)
+
+  // 5. Very subtle warm floor bounce strip so lower bevels never crush to pure #000000
+  strip(w * 0.5, h * 0.82, w * 0.65, h * 0.14, '#2A2520', 0.35, 0.4)
 
   return canvas
 }
 
-// One probe per renderer: the stage and each product viewer have their own canvas.
 const probes = new WeakMap<THREE.WebGLRenderer, THREE.Texture>()
 
-export function StudioEnv({ intensity = 0.9 }: { intensity?: number }) {
+export function StudioEnv({ intensity = 0.95 }: { intensity?: number }) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
+
+  const [restores, setRestores] = useState(0)
+
+  // three re-uploads textures after a lost context, but the baked probe lives only on the GPU
+  useEffect(() => {
+    const canvas = gl.domElement
+    const onRestored = () => {
+      probes.delete(gl)
+      setRestores((n) => n + 1)
+    }
+    canvas.addEventListener('webglcontextrestored', onRestored)
+    return () => canvas.removeEventListener('webglcontextrestored', onRestored)
+  }, [gl])
 
   useEffect(() => {
     let probe = probes.get(gl)
     if (!probe) {
-      const source = new THREE.CanvasTexture(paintStudio())
+      const source = new THREE.CanvasTexture(paintDarkStudio())
       source.mapping = THREE.EquirectangularReflectionMapping
       source.colorSpace = THREE.SRGBColorSpace
       const pmrem = new THREE.PMREMGenerator(gl)
@@ -77,7 +129,7 @@ export function StudioEnv({ intensity = 0.9 }: { intensity?: number }) {
     return () => {
       scene.environment = null
     }
-  }, [gl, scene, intensity])
+  }, [gl, scene, intensity, restores])
 
   return null
 }

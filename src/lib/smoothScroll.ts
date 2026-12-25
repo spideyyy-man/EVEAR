@@ -5,21 +5,11 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 gsap.registerPlugin(ScrollTrigger)
 
 let lenis: Lenis | null = null
-/** Who holds the page still. A Set, not a count: a component that mounts,
- *  unmounts and mounts again must not leave the page locked for good. */
 const locks = new Set<string>()
 
 const reduced = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/**
- * One Lenis instance for the whole page, advanced by the GSAP ticker so that
- * smooth scroll, ScrollTrigger and the WebGL camera all move in the same frame.
- *
- * The wheel keeps a little weight (lerp 0.11) but follows the hand closely.
- * A slower value makes the page trail the wheel and feel broken, not smooth.
- * Native scrolling is kept when the visitor asks for reduced motion.
- */
 export function initSmoothScroll(): () => void {
   if (reduced()) return () => {}
 
@@ -40,8 +30,6 @@ export function initSmoothScroll(): () => void {
   gsap.ticker.add(tick)
   gsap.ticker.lagSmoothing(0)
 
-  // Layout shifts (fonts, the garment load, a resize) must re-measure the
-  // triggers, or a section starts its reveal at the wrong scroll offset.
   const refresh = () => ScrollTrigger.refresh()
   const onResize = () => window.setTimeout(refresh, 180)
   const first = window.setTimeout(refresh, 300)
@@ -59,7 +47,6 @@ export function initSmoothScroll(): () => void {
   }
 }
 
-/** Anchor navigation that stays inside the smooth-scroll instance. */
 export function scrollToTarget(target: number | string | HTMLElement, offset = 0) {
   if (lenis) {
     lenis.scrollTo(target, { offset, lerp: 0.1 })
@@ -74,16 +61,23 @@ export function scrollToTarget(target: number | string | HTMLElement, offset = 0
   }
 }
 
-export function scrollToElementId(id: string, offset = 0) {
-  const el = document.getElementById(id)
-  if (el) scrollToTarget(el, offset)
+/** Immediate deterministic jump synced with Lenis (used by debug/QA inspection). */
+export function scrollToImmediate(y: number) {
+  if (lenis) {
+    lenis.scrollTo(y, { immediate: true, force: true })
+  }
+  window.scrollTo({ top: y, behavior: 'auto' })
 }
 
-/**
- * Stop and start take a named lock. A modal that closes must not unlock the
- * page while another surface still holds it, and the same surface may ask
- * twice without stacking up. The page moves again only when every lock clears.
- */
+export function scrollToElementId(id: string, offset = 0) {
+  const el = document.getElementById(id)
+  if (!el) return
+  scrollToTarget(el, offset)
+  // keyboard and screen reader users arrive with the scroll
+  el.tabIndex = -1
+  el.focus({ preventScroll: true })
+}
+
 export function stopScroll(owner = 'page') {
   locks.add(owner)
   lenis?.stop()

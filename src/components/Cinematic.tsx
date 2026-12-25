@@ -1,516 +1,481 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { SCENES, stageStore, useStage } from '../lib/scenes'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  SCENES,
+  cancelShowroomHoverClear,
+  resetShowroom,
+  scheduleShowroomHoverClear,
+  selectShowroomGarment,
+  stageStore,
+  useSceneIndex,
+  useStage,
+} from '../lib/scenes'
+import { ColourRadios } from './ColourRadios'
 import { PRODUCTS, money } from '../lib/products'
+import { useCart } from '../lib/cart-types'
 import { openProduct } from '../lib/productModal'
-import { scrollToElementId } from '../lib/smoothScroll'
+import { scrollToElementId, scrollToTarget } from '../lib/smoothScroll'
 
 /* ------------------------------------------------------------------ */
-/*  Scene shell                                                        */
-/*  A sticky frame inside a tall section: the world holds still while   */
-/*  the visitor moves through it. Text enters only when the shot is     */
-/*  stable, and leaves before the next one arrives (see .scene-copy).   */
+/*  Viewport-locked HUD copy overlays + scroll-height tracks          */
+/*  The 10 <section> tracks provide pure scroll geometry. All copy     */
+/*  stays locked inside ONE fixed viewport HUD layer so headlines      */
+/*  never unstick, climb into the navbar, or overlap 3D geometry.      */
 /* ------------------------------------------------------------------ */
 
-function Section({
-  scene,
-  children,
-  tone = 'light',
-}: {
-  scene: number
-  children: ReactNode
-  tone?: 'light' | 'dark'
-}) {
-  const data = SCENES[scene - 1]
-  return (
-    <section
-      id={`scene-${scene}`}
-      data-scene={scene}
-      aria-label={data.name}
-      className="pointer-events-none relative"
-      style={{ height: `${data.height * 100}svh` }}
-    >
-      <div
-        className="pointer-events-none sticky top-0 h-[100svh] w-full overflow-hidden"
-        style={{ color: tone === 'dark' ? '#f2efe8' : '#282722' }}
-      >
-        <div className="scene-copy h-full w-full">{children}</div>
-      </div>
-    </section>
-  )
+const BOTTOM_SCRIM_GRADIENT =
+  'linear-gradient(180deg, rgba(7,8,11,0) 0%, rgba(7,8,11,0.52) 46%, rgba(7,8,11,0.90) 100%)'
+
+const BOTTOM_LEFT_RADIAL_SCRIM =
+  'radial-gradient(ellipse 68% 62% at 14% 92%, rgba(7,8,11,0.94) 0%, rgba(7,8,11,0.78) 45%, rgba(7,8,11,0) 88%)'
+
+/** What a screen reader meets in the scroll track; the matching overlay is visual only. */
+const TOLD: Record<number, [title: string, text: string]> = {
+  1: ['One thread becomes fabric.', 'Follow the making of a garment, from its first fibre to its final form.'],
+  2: ['Crafted to endure.', 'Architectural proportion in undyed fibre. Every silhouette begins with a single deliberate line.'],
+  3: ['One thread, then a weave.', 'Long-staple cotton warp and weft lock under tension, forming cloth fibre by fibre.'],
+  4: ['Woven, not printed.', 'Compact-spun cotton poplin shaped on the loom. Depth, drape, and natural grain live inside the cloth itself.'],
+  5: ['Form from fibre.', 'Body, sleeves, collar, and cuffs resolve from a single cloth into a balanced long-sleeve silhouette.'],
+  8: ['Step inside the gallery.', 'Architectural stone, quiet light, and every garment hung for direct inspection.'],
 }
 
-/** Shared measure and rhythm for every camera shot. 64px gutters at 1440. */
-function Frame({ children, className = '' }: { children: ReactNode; className?: string }) {
+function CopyOverlay({ scene, children }: { scene: number; children: ReactNode }) {
   return (
     <div
-      className={`relative mx-auto flex h-full w-full max-w-[1920px] flex-col px-5 sm:px-10 lg:px-16 ${className}`}
+      data-scene-copy={scene}
+      aria-hidden={scene in TOLD || undefined}
+      className="pointer-events-none absolute inset-0"
+      style={{
+        opacity: scene === 1 ? 1 : 0,
+        visibility: scene === 1 ? 'visible' : 'hidden',
+        transform: 'translate3d(0, 0, 0)',
+      }}
     >
       {children}
     </div>
   )
 }
 
-/** A soft wash behind text: chalk on light rooms, ink on the dark one. */
-function Scrim({ side = 'bottom', dark = false }: { side?: 'bottom' | 'left'; dark?: boolean }) {
-  const c = dark ? '40,39,34' : '242,239,232'
+function Frame({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0"
-      style={{
-        background:
-          side === 'bottom'
-            ? `linear-gradient(to top, rgba(${c},0.94) 0%, rgba(${c},0.55) 30%, rgba(${c},0) 66%)`
-            : `linear-gradient(to right, rgba(${c},0.95) 0%, rgba(${c},0.6) 38%, rgba(${c},0) 70%)`,
-      }}
-    />
+      className={`relative mx-auto flex h-full w-full max-w-[1920px] flex-col px-6 md:px-10 lg:px-16 ${className}`}
+    >
+      {children}
+    </div>
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  The letter                                                         */
-/* ------------------------------------------------------------------ */
+const VIGNETTE_GRADIENT =
+  'linear-gradient(90deg, rgba(7,8,11,0.72) 0%, rgba(7,8,11,0.34) 55%, rgba(7,8,11,0) 100%)'
 
-function Scene01() {
+function Scene01Copy() {
   return (
-    <Section scene={1}>
-      <Scrim side="bottom" />
-      <Frame className="justify-start pt-[37.8svh]">
-        <div className="flex items-end justify-between gap-10">
-          <div className="max-w-[600px]">
-            <h1 className="type-hero">
-              One thread
-              <br />
-              becomes fabric.
-            </h1>
-            <p className="lede mt-10 max-w-[390px] text-walnut">
-              Follow the making of a garment, from its first fibre to its final form.
-            </p>
+    <CopyOverlay scene={1}>
+      {/* Subtle left-side dark-vignette text-protection gradient (no box edge) */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-0 w-[min(780px,78vw)]"
+        style={{ background: VIGNETTE_GRADIENT }}
+      />
+
+      <Frame className="relative">
+        <p className="meta absolute left-6 top-[96px] text-[#C9AD82] md:left-10 lg:left-16">
+          EVER · Collection 01
+        </p>
+
+        <div
+          className="absolute left-6 right-6 max-w-[600px] md:left-10 lg:left-16"
+          style={{ top: 'clamp(196px, 36vh, 360px)' }}
+        >
+          <p className="type-hero text-[#F3EFE6]">One thread becomes fabric.</p>
+          <div className="mt-6 flex items-center gap-0" aria-hidden>
+            <span className="block h-px w-8 bg-[#C9AD82]" />
+            <span className="block h-px w-24 bg-[#2B303B]" />
           </div>
-          <div className="hidden flex-col items-end gap-4 pb-1 sm:flex">
-            <span className="meta text-ink/70">Scroll</span>
-            <span className="scroll-cue" aria-hidden />
-          </div>
+          <p className="type-body mt-5 max-w-[390px] text-[#A5A8B0]">
+            Follow the making of a garment, from its first fibre to its final form.
+          </p>
+        </div>
+
+        <p className="meta absolute bottom-[68px] left-6 text-[#A5A8B0] sm:bottom-10 md:left-10 lg:left-16">
+          01 / ORIGIN · 240GSM LONG-STAPLE COTTON
+        </p>
+
+        <div className="absolute bottom-10 right-6 flex items-center gap-3 md:right-10 lg:right-16">
+          <span className="meta text-[#A5A8B0]">SCROLL TO BEGIN</span>
+          <span aria-hidden className="block h-px w-8 bg-[#C9AD82]" />
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-function Scene02() {
+function Scene02Copy() {
   return (
-    <Section scene={2}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-12">
-        <div className="flex flex-col gap-10 sm:flex-row sm:items-end sm:justify-between">
-          <p className="type-scene max-w-[18ch]">The same line, up close.</p>
-          <p className="lede max-w-[390px] border-l border-ink/15 pl-6 text-walnut sm:text-right">
-            Every EVEAR shirt begins with one line. You walk beside it here, then wear it.
+    <CopyOverlay scene={2}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 48% at 18% 88%, rgba(7,8,11,0.88) 0%, rgba(7,8,11,0.52) 48%, rgba(7,8,11,0) 82%)',
+        }}
+      />
+
+      <Frame className="relative">
+        <div className="absolute bottom-[52px] left-6 right-6 max-w-[560px] md:left-10 lg:left-16">
+          <p className="meta text-[#C9AD82]">01 / IDENTITY</p>
+          <p className="type-scene mt-3 text-[#F3EFE6]">Crafted to endure.</p>
+          <p className="type-body mt-4 max-w-[390px] text-[#A5A8B0]">
+            Architectural proportion in undyed fibre. Every silhouette begins with a single
+            deliberate line.
           </p>
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-function Scene03() {
+function Scene03Copy() {
   return (
-    <Section scene={3}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div className="grid max-w-[1180px] grid-cols-2 items-end gap-x-6 gap-y-10 sm:grid-cols-[auto_1fr_auto] sm:gap-10">
-          <div>
-            <p className="display-tight text-[clamp(3.2rem,8.4vw,6.4rem)] leading-[0.8]">E</p>
-            <span className="meta mt-4 block text-bronze">Expression</span>
-          </div>
-
-          <div className="order-3 col-span-2 max-w-[390px] border-l border-ink/15 pl-6 sm:order-none sm:col-span-1 sm:justify-self-center sm:border-0 sm:pl-0 sm:text-center">
-            <p className="lede text-walnut">You buy clothes.</p>
-            <p className="lede text-walnut">You wear what you believe.</p>
-            <p className="lede mt-4 text-ink">EVEAR joins the two: a mark, and a body.</p>
-          </div>
-
-          <div className="text-right">
-            <p className="display-tight text-[clamp(3.2rem,8.4vw,6.4rem)] leading-[0.8] text-bronze">
-              VER
-            </p>
-            <span className="meta mt-4 block text-ink/72">Expression and the wearer</span>
-          </div>
+    <CopyOverlay scene={3}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{ background: BOTTOM_LEFT_RADIAL_SCRIM }}
+      />
+      <Frame className="relative">
+        <div className="absolute bottom-[40px] left-6 right-6 max-w-[520px] md:left-10 lg:left-16">
+          <p className="meta text-[#C9AD82]">02 / WEAVING</p>
+          <p className="type-scene mt-3 text-[#F3EFE6]">One thread, then a weave.</p>
+          <p className="type-body mt-4 max-w-[390px] text-[#A5A8B0]">
+            Long-staple cotton warp and weft lock under tension, forming cloth fibre by fibre.
+          </p>
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  The material                                                       */
-/* ------------------------------------------------------------------ */
-
-function Scene04() {
+function Scene04Copy() {
   return (
-    <Section scene={4}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div className="flex flex-col gap-10 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="type-scene max-w-[14ch]">
-            One thread.
-            <br />
-            Everything starts here.
-          </h2>
-          <dl className="grid w-full max-w-sm grid-cols-2 gap-x-8 gap-y-5">
-            {[
-              ['Fibre', 'Long-staple cotton'],
-              ['Spin', 'Compact, 60s count'],
-              ['Finish', 'Enzyme washed'],
-              ['Origin', 'Kayseri, Turkey'],
-            ].map(([k, v]) => (
-              <div key={k} className="border-t border-ink/15 pt-3">
-                <dt className="meta text-ink/72">{k}</dt>
-                <dd className="mt-2 text-[0.9375rem] leading-snug text-ink">{v}</dd>
+    <CopyOverlay scene={4}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[280px]"
+        style={{ background: BOTTOM_SCRIM_GRADIENT }}
+      />
+      <Frame className="justify-end pb-[40px]">
+        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-[520px]">
+            <p className="meta text-[#C9AD82]">03 / TEXTILE</p>
+            <p className="type-scene mt-3 text-[#F3EFE6]">Woven, not printed.</p>
+          </div>
+          <p className="type-body max-w-[390px] text-[#A5A8B0]">
+            Compact-spun cotton poplin shaped on the loom. Depth, drape, and natural grain live
+            inside the cloth itself.
+          </p>
+        </div>
+      </Frame>
+    </CopyOverlay>
+  )
+}
+
+function Scene05Copy() {
+  return (
+    <CopyOverlay scene={5}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{ background: BOTTOM_LEFT_RADIAL_SCRIM }}
+      />
+      <Frame className="relative">
+        <div className="absolute bottom-[52px] left-6 right-6 max-w-[440px] md:left-10 lg:left-16">
+          <p className="meta text-[#C9AD82]">04 / FORMATION</p>
+          <p className="type-scene mt-3 text-[#F3EFE6]">Form from fibre.</p>
+          <p className="type-body mt-4 max-w-[390px] text-[#A5A8B0]">
+            Body, sleeves, collar, and cuffs resolve from a single cloth into a balanced long-sleeve
+            silhouette.
+          </p>
+        </div>
+      </Frame>
+    </CopyOverlay>
+  )
+}
+
+function Scene06Copy() {
+  const activeIndex = useSceneIndex()
+  const color = useStage((s) => s.color)
+  const isSceneActive = activeIndex === 5
+  const prevIndex = useRef(activeIndex)
+
+  useEffect(() => {
+    if (prevIndex.current === 5 && activeIndex !== 5) {
+      if (stageStore.get().color !== 0) {
+        stageStore.set({ color: 0 })
+      }
+    }
+    prevIndex.current = activeIndex
+  }, [activeIndex])
+
+  const quietOne = PRODUCTS[0]
+  const activeColorIdx = isSceneActive ? color % quietOne.colours.length : 0
+
+  const specs = [
+    ['FABRIC', '240gsm Cotton Poplin'],
+    ['ORIGIN', 'Portugal'],
+    ['SILHOUETTE', 'Relaxed Long-Sleeve'],
+  ] as const
+
+  return (
+    <CopyOverlay scene={6}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[300px]"
+        style={{ background: BOTTOM_SCRIM_GRADIENT }}
+      />
+      <Frame className="justify-end pb-[52px]">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div className="max-w-[430px]">
+            <p className="meta text-[#C9AD82]">05 / THE QUIET ONE</p>
+            <h2 className="type-scene mt-3 text-[#F3EFE6]">Tailored restraint.</h2>
+            <p className="type-body mt-4 max-w-[380px] text-[#A5A8B0]">
+              Enzyme-washed long-staple cotton. Single-needle cuffs, ribbed crew neck, and a tonal
+              graphite E.
+            </p>
+          </div>
+
+          <dl className="hidden w-[340px] shrink-0 grid-cols-2 gap-x-6 gap-y-4 md:grid">
+            {specs.map(([label, value]) => (
+              <div key={label} className="border-t border-[#2B303B] pt-2.5">
+                <dt className="meta text-[#A5A8B0]">{label}</dt>
+                <dd className="mt-1.5 whitespace-nowrap text-[14px] leading-snug text-[#F3EFE6]">
+                  {value}
+                </dd>
               </div>
             ))}
+            <div className="border-t border-[#2B303B] pt-2.5">
+              <dt className="meta text-[#A5A8B0]">EDITION</dt>
+              <dd className="mt-1.5 flex items-center gap-2.5 whitespace-nowrap text-[14px] leading-snug text-[#F3EFE6]">
+                <span className="font-medium tabular">{money(quietOne.price)}</span>
+                <div className={isSceneActive ? 'pointer-events-auto' : 'pointer-events-none'}>
+                  <ColourRadios
+                    small
+                    name="story-colour"
+                    colours={quietOne.colours}
+                    value={activeColorIdx}
+                    onChange={(i) => stageStore.set({ color: i })}
+                  />
+                </div>
+              </dd>
+            </div>
           </dl>
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-function Scene05() {
-  return (
-    <Section scene={5}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div>
-          <h2 className="type-scene max-w-[16ch]">Woven, not printed.</h2>
-          <div className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
-            <p className="lede max-w-[390px] text-walnut">
-              The surface is the design. Light moves, and the cloth answers.
-            </p>
-            <p className="meta text-ink/72">Cotton poplin · 240 gsm</p>
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
+const COLLECTION_ORDER = [
+  PRODUCTS[3],
+  PRODUCTS[1],
+  PRODUCTS[0],
+  PRODUCTS[2],
+  PRODUCTS[4],
+  PRODUCTS[5],
+] as const
 
-function Scene06() {
-  return (
-    <Section scene={6}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div className="flex flex-col gap-7 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="type-scene max-w-[15ch]">The shirt takes shape.</h2>
-          <div className="max-w-[390px]">
-            <p className="meta text-bronze">The Quiet One</p>
-            <p className="copy mt-3 text-walnut">
-              Relaxed body. Ribbed crew neck. One small graphite E at the chest, placed where
-              only light finds it.
-            </p>
-            <p className="type-price mt-4 text-ink">
-              {money(PRODUCTS[0].price)} <span className="meta ml-2 text-ink/72">Three colourways</span>
-            </p>
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-function Scene07() {
-  const labels = [
-    { title: 'Ribbed crew neck', note: 'Double-stitched, 4 mm', pos: 'left-[4%] top-[30%]' },
-    { title: 'Set-in sleeve', note: 'Dropped shoulder line', pos: 'right-[5%] bottom-[26%]' },
-    { title: 'Flatlock seam', note: 'Closed, no raw edge', pos: 'left-[4%] top-[64%]' },
-  ]
-  return (
-    <Section scene={7}>
-      <div className="relative h-full w-full">
-        <Frame className="justify-end pb-10">
-          <p className="type-scene max-w-[13ch]">Every seam is finished.</p>
-        </Frame>
-
-        {labels.map((l) => (
-          <div key={l.title} className={`absolute hidden items-center gap-3 sm:flex ${l.pos}`}>
-            <span className="h-px w-10 bg-ink/35" aria-hidden />
-            <div className="border border-oat bg-chalk px-3 py-2">
-              <p className="label text-ink">{l.title}</p>
-              <p className="meta mt-1 text-ink/72">{l.note}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </Section>
-  )
-}
-
-function Scene08() {
-  return (
-    <Section scene={8}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="type-scene max-w-[13ch]">Cut for a body in motion.</h2>
-          <div className="max-w-[390px]">
-            <p className="lede text-walnut">
-              The shoulder drops. The hem lifts. The cloth keeps its own weight.
-            </p>
-            <p className="meta mt-4 text-ink/72">Six sizes, XS to XXL</p>
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/*  The expression                                                     */
-/* ------------------------------------------------------------------ */
-
-function Scene09() {
-  return (
-    <Section scene={9} tone="dark">
-      <div className="pointer-events-none absolute inset-0 bg-ink" aria-hidden />
-      <Frame className="items-center justify-center text-center">
-        <div className="flex flex-col items-center">
-          <p className="meta text-oat/70">The idea</p>
-          <h2 className="type-hero mt-6">
-            Not just what you wear.
-          </h2>
-          <h2 className="type-hero mt-2 italic text-oat">
-            What you represent.
-          </h2>
-          <span aria-hidden className="mt-10 block h-px w-28 bg-oat/40" />
-          <p className="lede mt-6 max-w-[390px] text-chalk/80">
-            A shirt is the surface. What you stand for is the point.
-          </p>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-function Scene10() {
-  const people = [
-    { name: 'Mara', role: 'Architect', piece: 'The Negative Space' },
-    { name: 'Ilyas', role: 'Sound designer', piece: 'Second Skin' },
-    { name: 'Noor', role: 'Writer', piece: 'The Symbol' },
-  ]
-  return (
-    <Section scene={10}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div>
-          <p className="type-scene max-w-[16ch]">Different people. The same thread.</p>
-          <div className="mt-9 grid grid-cols-1 gap-6 border-t border-ink/15 pt-6 sm:grid-cols-3">
-            {people.map((p) => (
-              <div key={p.name} className="flex items-baseline justify-between gap-4 sm:block">
-                <p className="label text-ink">{p.name}</p>
-                <p className="text-[0.9375rem] text-walnut">{p.role}</p>
-                <p className="meta mt-1 text-bronze sm:mt-3">{p.piece}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-function Scene11() {
+function Scene07Copy() {
   const hover = useStage((s) => s.hover)
-  return (
-    <Section scene={11}>
-      <Scrim side="bottom" />
-      <Frame className="justify-between pb-8 pt-28">
-        <div className="flex items-baseline justify-between gap-6">
-          <div>
-            <p className="meta text-bronze">The collection</p>
-            <h2 className="type-scene mt-3 max-w-[16ch]">Six pieces, one thread.</h2>
-          </div>
-          <span className="meta hidden text-ink/72 sm:block">Spring 2027</span>
-        </div>
+  const selected = useStage((s) => s.selected)
+  const activeIndex = useSceneIndex()
+  const isSceneActive = activeIndex === 6
 
-        <div>
+  return (
+    <CopyOverlay scene={7}>
+      <Frame className="relative">
+        <div className="absolute left-6 top-[96px] max-w-[380px] md:left-10 lg:left-16">
+          <p className="meta text-[#C9AD82]">06 / COLLECTION</p>
+          <h2 className="type-scene mt-3 text-[#F3EFE6]">Six silhouettes.</h2>
+        </div>
+      </Frame>
+
+      {/* Solid dark obsidian architectural bottom strip (zero glass blur) */}
+      <div
+        className={`absolute inset-x-0 bottom-0 border-t border-[#2B303B] ${
+          isSceneActive ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+        style={{ background: 'rgba(13, 15, 20, 0.94)' }}
+      >
+        <div className="mx-auto max-w-[1920px] px-6 py-4 md:px-10 md:py-5 lg:px-16">
           <div
-            className="no-scrollbar pointer-events-auto -mx-5 flex snap-x gap-px overflow-x-auto sm:mx-0 sm:grid sm:grid-cols-6 sm:gap-x-3 sm:overflow-visible"
+            className="no-scrollbar flex snap-x gap-5 overflow-x-auto sm:grid sm:grid-cols-6 sm:gap-4 sm:overflow-visible"
             data-lenis-prevent
           >
-            {PRODUCTS.map((p) => {
-              const active = hover === p.slug
+            {COLLECTION_ORDER.map((p, idx) => {
+              const isHovered = hover === p.slug
+              const isSelected = selected === p.slug
               return (
                 <button
                   key={p.slug}
-                  onMouseEnter={() => stageStore.set({ hover: p.slug })}
-                  onMouseLeave={() => stageStore.set({ hover: null })}
-                  onFocus={() => stageStore.set({ hover: p.slug })}
-                  onBlur={() => stageStore.set({ hover: null })}
-                  onClick={() => openProduct(p.slug)}
-                  className="group min-w-[200px] flex-1 snap-start border-t px-4 pb-3 pt-4 text-left transition-colors duration-300 focus-visible:border-moss sm:min-w-0 sm:flex-none"
-                  style={{
-                    borderColor: active ? '#777a65' : 'rgba(40,39,34,0.16)',
-                    background: active ? 'rgba(232,227,217,0.9)' : 'transparent',
+                  type="button"
+                  onMouseEnter={() => {
+                    if (isSceneActive) stageStore.set({ hover: p.slug })
                   }}
+                  onMouseLeave={() => {
+                    if (stageStore.get().hover === p.slug) stageStore.set({ hover: null })
+                  }}
+                  onFocus={() => {
+                    if (isSceneActive) stageStore.set({ hover: p.slug })
+                  }}
+                  onBlur={() => {
+                    if (stageStore.get().hover === p.slug) stageStore.set({ hover: null })
+                  }}
+                  onClick={() => {
+                    stageStore.set({ selected: p.slug })
+                    openProduct(p.slug)
+                  }}
+                  className="group relative min-w-[152px] flex-1 cursor-pointer snap-start pt-2.5 text-left transition-colors duration-200 focus-visible:outline-none sm:min-w-0 sm:flex-none"
                 >
-                  <div className="flex items-baseline justify-between">
-                    <span className="meta text-bronze">{p.symbol}</span>
-                    <span className="type-price text-ink/75">{money(p.price)}</span>
-                  </div>
-                  <p className="type-product mt-2 text-[1.25rem]">{p.name}</p>
-                  <div className="mt-4 flex gap-1.5">
-                    {p.colours.map((c) => (
-                      <span
-                        key={c.name}
-                        className="h-2 w-2 rounded-full ring-1 ring-ink/15"
-                        style={{ background: c.hex }}
-                      />
-                    ))}
-                  </div>
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-0 top-0 h-[2px] transition-opacity duration-200"
+                    style={{
+                      background: '#C9AD82',
+                      opacity: isHovered ? 1 : isSelected ? 0.55 : 0,
+                    }}
+                  />
+                  <p className="meta text-[#A5A8B0]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </p>
+                  <p className="mt-1 truncate font-display text-[18px] font-medium leading-tight text-[#F3EFE6] transition-colors group-hover:text-[#C9AD82]">
+                    {p.name}
+                  </p>
+                  <p className="mt-0.5 font-sans text-[13px] font-semibold leading-snug text-[#A5A8B0] tabular">
+                    {money(p.price)}
+                  </p>
                 </button>
               )
             })}
           </div>
         </div>
-      </Frame>
-    </Section>
+      </div>
+    </CopyOverlay>
   )
 }
 
-function Scene12() {
-  const selected = useStage((s) => s.selected)
-  const colour = useStage((s) => s.color)
-  const product = PRODUCTS.find((p) => p.slug === selected) ?? PRODUCTS[0]
-  const active = product.colours[colour % product.colours.length]
-
+function Scene08Copy() {
   return (
-    <Section scene={12}>
-      <Scrim side="bottom" />
-      <Frame className="justify-end pb-10">
-        <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
-          <h2 className="type-scene max-w-[10ch]">Made to be yours.</h2>
-
-          <div className="pointer-events-auto w-full max-w-[340px]">
-            <div className="flex items-center justify-between border-b border-ink/18 pb-2.5">
-              <span className="type-product text-[1.15rem]">{product.name}</span>
-              <span className="type-price text-ink">{money(product.price)}</span>
-            </div>
-            <p className="meta mt-4 text-ink/72">Colour · {active.name}</p>
-            <div className="mt-3 flex gap-2.5" role="radiogroup" aria-label="Garment colour">
-              {product.colours.map((c, i) => (
-                <button
-                  key={c.name}
-                  role="radio"
-                  aria-checked={i === colour % product.colours.length}
-                  aria-label={c.name}
-                  onClick={() => stageStore.set({ color: i })}
-                  className="h-8 w-8 rounded-full border transition-transform duration-300 hover:scale-105"
-                  style={{
-                    background: c.hex,
-                    borderColor:
-                      i === colour % product.colours.length ? '#777a65' : 'rgba(40,39,34,0.22)',
-                    outline:
-                      i === colour % product.colours.length
-                        ? '1px solid rgba(119,122,101,0.5)'
-                        : 'none',
-                    outlineOffset: 2,
-                  }}
-                />
-              ))}
-            </div>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <button onClick={() => openProduct(product.slug)} className="btn-primary">
-                View this shirt
-              </button>
-              <button
-                onClick={() => {
-                  stageStore.set({
-                    selected:
-                      PRODUCTS[(PRODUCTS.findIndex((p) => p.slug === product.slug) + 1) % PRODUCTS.length]
-                        .slug,
-                  })
-                  stageStore.set({ color: 0 })
-                }}
-                className="btn-ghost text-ink"
-              >
-                Next garment
-              </button>
-            </div>
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/*  The threshold                                                      */
-/* ------------------------------------------------------------------ */
-
-function Scene13() {
-  return (
-    <Section scene={13}>
-      <Frame className="items-center justify-end pb-[9vh] text-center">
-        <div className="flex flex-col items-center">
-          <h2 className="type-hero">Enter EVEAR.</h2>
-          <p className="lede mt-5 max-w-[390px] text-walnut">
-            The story ends where the store begins. Same thread, now in your hands.
+    <CopyOverlay scene={8}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{ background: BOTTOM_LEFT_RADIAL_SCRIM }}
+      />
+      <Frame className="relative">
+        <div className="absolute bottom-[34px] left-6 right-6 max-w-[440px] md:left-10 lg:left-16">
+          <p className="meta text-[#C9AD82]">07 / FLAGSHIP</p>
+          <p className="type-scene mt-3 text-[#F3EFE6]">Step inside the gallery.</p>
+          <p className="type-body mt-4 max-w-[390px] text-[#A5A8B0]">
+            Architectural stone, quiet light, and every garment hung for direct inspection.
           </p>
-          <button
-            onClick={() => scrollToElementId('shop')}
-            className="btn-primary pointer-events-auto mt-8"
-          >
-            Enter the store
-          </button>
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-/* ------------------------------------------------------------------ */
-/*  The showroom                                                       */
-/* ------------------------------------------------------------------ */
-
-/** The garment label: appears 120ms after the pointer lands, leaves in 100ms. */
-function HoverLabel() {
+function HoverLabel({ active }: { active: boolean }) {
   const hover = useStage((s) => s.hover)
+  const hoverScreen = useStage((s) => s.hoverScreen)
+  const showroomState = useStage((s) => s.showroomState)
   const [shown, setShown] = useState<string | null>(null)
+  const [coords, setCoords] = useState<{ x: number; y: number } | null>(null)
+  const labelTimer = useRef<number | null>(null)
+
+  const shouldShow =
+    active && showroomState === 'GARMENT_HOVER' && Boolean(hover) && Boolean(hoverScreen)
 
   useEffect(() => {
-    if (hover) {
-      const t = window.setTimeout(() => setShown(hover), 120)
-      return () => window.clearTimeout(t)
+    if (hoverScreen) setCoords(hoverScreen)
+  }, [hoverScreen])
+
+  useEffect(() => {
+    if (labelTimer.current !== null) {
+      window.clearTimeout(labelTimer.current)
+      labelTimer.current = null
     }
-    const t = window.setTimeout(() => setShown(null), 100)
-    return () => window.clearTimeout(t)
-  }, [hover])
+
+    if (!active || showroomState !== 'GARMENT_HOVER') {
+      setShown(null)
+      return
+    }
+
+    if (hover) {
+      labelTimer.current = window.setTimeout(() => {
+        labelTimer.current = null
+        setShown(hover)
+      }, 120)
+    } else {
+      labelTimer.current = window.setTimeout(() => {
+        labelTimer.current = null
+        setShown(null)
+      }, 100)
+    }
+
+    return () => {
+      if (labelTimer.current !== null) {
+        window.clearTimeout(labelTimer.current)
+        labelTimer.current = null
+      }
+    }
+  }, [active, hover, showroomState])
 
   const product = PRODUCTS.find((p) => p.slug === shown)
+  const visible = Boolean(product && coords && shouldShow)
 
   return (
     <div
-      className="pointer-events-auto absolute right-5 top-[116px] z-20 w-[220px] sm:right-10 lg:right-16"
+      data-ui
+      onMouseEnter={() => {
+        if (labelTimer.current !== null) {
+          window.clearTimeout(labelTimer.current)
+          labelTimer.current = null
+        }
+        cancelShowroomHoverClear()
+      }}
+      onMouseLeave={() => {
+        if (shown) scheduleShowroomHoverClear(shown, 50)
+      }}
+      className="absolute z-30 w-[220px] max-w-[220px]"
       style={{
-        background: '#f2efe8',
-        color: '#282722',
-        border: '1px solid #d5cabb',
-        boxShadow: '0 8px 24px rgba(40,39,34,0.08)',
+        left: `${coords?.x ?? 24}px`,
+        top: `${coords?.y ?? 108}px`,
+        background: '#111318',
+        color: '#F3EFE6',
+        border: '1px solid #2B303B',
+        boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
         padding: '12px 14px',
-        opacity: product ? 1 : 0,
-        transform: product ? 'translateY(0)' : 'translateY(6px)',
-        transition: 'opacity 180ms cubic-bezier(0.4,0,0.2,1), transform 180ms cubic-bezier(0.4,0,0.2,1)',
-        pointerEvents: product ? 'auto' : 'none',
+        opacity: visible ? 1 : 0,
+        transform: visible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 6px, 0)',
+        transition:
+          'opacity 180ms cubic-bezier(0.4, 0, 0.2, 1), transform 180ms cubic-bezier(0.4, 0, 0.2, 1)',
+        pointerEvents: visible ? 'auto' : 'none',
       }}
       aria-live="polite"
     >
       {product && (
         <>
-          <p className="type-product text-[1.0625rem] leading-tight">{product.name}</p>
-          <p className="type-price mt-1.5">{money(product.price)}</p>
+          <p className="font-display text-[20px] font-medium leading-tight text-[#F3EFE6]">
+            {product.name}
+          </p>
+          <p className="mt-1 font-sans text-[14px] font-semibold leading-snug text-[#A5A8B0] tabular">
+            {money(product.price)}
+          </p>
           <button
-            className="meta mt-3 block text-bronze underline-offset-4 hover:underline"
-            onClick={() => openProduct(product.slug)}
+            type="button"
+            className="mt-2.5 block cursor-pointer font-sans text-[12px] font-medium text-[#C9AD82] underline-offset-4 hover:underline"
+            onClick={() => selectShowroomGarment(product.slug)}
           >
             View garment
           </button>
@@ -520,125 +485,377 @@ function HoverLabel() {
   )
 }
 
-function Scene14() {
+function Scene09Copy() {
+  const activeIndex = useSceneIndex()
+  const showroomState = useStage((s) => s.showroomState)
+  const hover = useStage((s) => s.hover)
   const selected = useStage((s) => s.selected)
-  const reset = useStage((s) => s.reset)
-  const product = PRODUCTS.find((p) => p.slug === selected) ?? PRODUCTS[4]
+  const color = useStage((s) => s.color)
+  const size = useStage((s) => s.size)
+  const cart = useCart()
+
+  const isSceneActive = activeIndex === 8
+  const isOverviewOrHover =
+    showroomState === 'SHOWROOM_OVERVIEW' || showroomState === 'GARMENT_HOVER'
+  const isPanelOpen =
+    isSceneActive &&
+    (showroomState === 'GARMENT_INSPECTION' ||
+      showroomState === 'PRODUCT_OPTIONS' ||
+      showroomState === 'CART_FEEDBACK')
+
+  // focus follows the panel: into it when it opens, back to the garment's button when it closes
+  const strip = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (isPanelOpen) {
+      opened.current = stageStore.get().selected
+      back.current?.focus({ preventScroll: true })
+    } else if (opened.current) {
+      if (isSceneActive)
+        strip.current
+          ?.querySelector<HTMLElement>(`[data-slug="${opened.current}"]`)
+          ?.focus({ preventScroll: true })
+      opened.current = null
+    }
+  }, [isPanelOpen, isSceneActive])
+
+  const product = PRODUCTS.find((p) => p.slug === selected) ?? PRODUCTS[0]
+  const activeColour = product.colours[color % product.colours.length]
 
   return (
-    <Section scene={14}>
+    <CopyOverlay scene={9}>
+      <HoverLabel active={isSceneActive} />
+
+      <Frame className="relative">
+        {/* Top-left restrained header */}
+        <div
+          className="absolute left-6 top-[96px] max-w-[480px] md:left-10 lg:left-16"
+          style={{
+            opacity: isOverviewOrHover ? 1 : 0,
+            transform: isOverviewOrHover ? 'translate3d(0, 0, 0)' : 'translate3d(0, -8px, 0)',
+            transition:
+              'opacity 380ms cubic-bezier(0.4, 0, 0.2, 1), transform 380ms cubic-bezier(0.4, 0, 0.2, 1)',
+            pointerEvents: 'none',
+          }}
+        >
+          <p className="meta text-[#C9AD82]">08 / SHOWROOM</p>
+          <h2 className="type-scene mt-3 text-[#F3EFE6]">Direct inspection.</h2>
+        </div>
+
+        {/* Bottom quiet guidance strip + keyboard/non-3D quick-select index */}
+        <div
+          data-ui
+          ref={strip}
+          inert={!isOverviewOrHover}
+          className="absolute bottom-8 left-6 right-6 flex flex-col gap-4 md:left-10 md:right-10 lg:left-16 lg:right-16 lg:flex-row lg:items-end lg:justify-between"
+          style={{
+            opacity: isOverviewOrHover ? 1 : 0,
+            transform: isOverviewOrHover ? 'translate3d(0, 0, 0)' : 'translate3d(0, 8px, 0)',
+            transition:
+              'opacity 380ms cubic-bezier(0.4, 0, 0.2, 1), transform 380ms cubic-bezier(0.4, 0, 0.2, 1)',
+            pointerEvents: isSceneActive && isOverviewOrHover ? 'auto' : 'none',
+          }}
+        >
+          <p className="meta text-[#A5A8B0]">
+            <span className="pointer-coarse:hidden">Hover to inspect · click to open · drag to explore</span>
+            <span className="hidden pointer-coarse:inline">Tap a garment to open it</span>
+          </p>
+
+          <div
+            className="no-scrollbar flex items-end gap-6 overflow-x-auto border-t border-[#2B303B]"
+            data-lenis-prevent
+            role="group"
+            aria-label="Quick select garment"
+          >
+            {COLLECTION_ORDER.map((p, idx) => {
+              const isHovered = hover === p.slug
+              const isSelected = selected === p.slug
+              return (
+                <button
+                  key={p.slug}
+                  type="button"
+                  onMouseEnter={() => {
+                    if (isSceneActive && isOverviewOrHover) stageStore.set({ hover: p.slug })
+                  }}
+                  onMouseLeave={() => {
+                    const s = stageStore.get()
+                    if (s.hover === p.slug && s.showroomState === 'SHOWROOM_OVERVIEW') {
+                      stageStore.set({ hover: null })
+                    }
+                  }}
+                  onFocus={() => {
+                    if (isSceneActive && isOverviewOrHover) stageStore.set({ hover: p.slug })
+                  }}
+                  onBlur={() => {
+                    const s = stageStore.get()
+                    if (s.hover === p.slug && s.showroomState === 'SHOWROOM_OVERVIEW') {
+                      stageStore.set({ hover: null })
+                    }
+                  }}
+                  data-slug={p.slug}
+                  onClick={() => selectShowroomGarment(p.slug)}
+                  className="group relative shrink-0 cursor-pointer bg-transparent pt-3 text-left transition-colors duration-200 focus-visible:outline-none"
+                >
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-0 top-0 h-[2px] bg-[#C9AD82] transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+                    style={{
+                      opacity: isHovered ? 1 : isSelected ? 0.65 : 0,
+                    }}
+                  />
+                  <span className="meta block text-[#A5A8B0]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="mt-0.5 block whitespace-nowrap font-display text-[15px] font-medium leading-tight text-[#F3EFE6]">
+                    {p.name}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Synchronized Right-Side Product Detail & Options Panel (#111318 Charcoal) */}
+        <aside
+          data-ui
+          data-lenis-prevent
+          aria-label="Product details"
+          inert={!isPanelOpen}
+          className="absolute right-6 top-[108px] z-20 max-h-[calc(100vh-148px)] w-[min(390px,calc(100vw-48px))] overflow-y-auto md:right-10 lg:right-16"
+          style={{
+            background: '#111318',
+            color: '#F3EFE6',
+            border: '1px solid #2B303B',
+            padding: '28px',
+            boxShadow: '0 16px 40px rgba(0,0,0,0.48)',
+            opacity: isPanelOpen ? 1 : 0,
+            transform: isPanelOpen ? 'translate3d(0, 0, 0)' : 'translate3d(18px, 0, 0)',
+            transition:
+              'opacity 400ms cubic-bezier(0.4, 0, 0.2, 1), transform 400ms cubic-bezier(0.4, 0, 0.2, 1)',
+            pointerEvents: isPanelOpen ? 'auto' : 'none',
+          }}
+        >
+          <div className="flex items-center justify-between gap-4 border-b border-[#2B303B] pb-3.5">
+            <span className="meta text-[#C9AD82]">
+              {product.symbol} · {product.weight}
+            </span>
+            <button
+              ref={back}
+              type="button"
+              onClick={resetShowroom}
+              className="meta min-h-11 cursor-pointer text-[#A5A8B0] transition-colors hover:text-[#F3EFE6]"
+            >
+              ← Back to showroom
+            </button>
+          </div>
+
+          <h3 className="type-product mt-5 text-[#F3EFE6]">{product.name}</h3>
+          <p className="type-price mt-1.5 text-[#C9AD82]">{money(product.price)}</p>
+
+          <p className="mt-4 font-sans text-[15px] leading-[1.65] text-[#A5A8B0]">{product.story}</p>
+          <p className="meta mt-3 text-[#A5A8B0]">
+            {product.fabric} · {product.fit}
+          </p>
+
+          {/* Colourway Picker */}
+          <div className="mt-6 border-t border-[#2B303B] pt-5">
+            <p className="meta text-[#A5A8B0]">Colour / {activeColour.name}</p>
+            <div className="mt-2">
+              <ColourRadios
+                name="showroom-colour"
+                colours={product.colours}
+                value={color % product.colours.length}
+                onChange={(i) => stageStore.set({ color: i, showroomState: 'PRODUCT_OPTIONS' })}
+              />
+            </div>
+          </div>
+
+          {/* Size Picker */}
+          <div className="mt-5">
+            <p className="meta text-[#A5A8B0]">Size / {size}</p>
+            <div className="mt-2.5 flex flex-wrap gap-2" role="group" aria-label="Size">
+              {product.sizes.map((s) => {
+                const active = size === s
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      stageStore.set({
+                        size: s,
+                        showroomState: 'PRODUCT_OPTIONS',
+                      })
+                    }
+                    className="min-w-[44px] cursor-pointer border px-3 py-2 font-sans text-[12px] font-medium uppercase tracking-[0.08em] transition-colors"
+                    style={{
+                      borderColor: active ? '#C9AD82' : '#2B303B',
+                      background: active ? '#1A1D24' : '#111318',
+                      color: active ? '#F3EFE6' : '#A5A8B0',
+                    }}
+                  >
+                    {s}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Primary Action / CART_FEEDBACK */}
+          <div className="mt-6 border-t border-[#2B303B] pt-5">
+            {showroomState === 'CART_FEEDBACK' ? (
+              <div className="border border-[#C9AD82] bg-[#1A1D24] p-4" aria-live="polite">
+                <p className="meta text-[#C9AD82]">Added to bag</p>
+                <p className="mt-1.5 font-sans text-[13px] font-medium text-[#F3EFE6]">
+                  {product.name} · {activeColour.name} · {size}
+                </p>
+                <div className="mt-3.5 flex gap-2.5">
+                  <button
+                    type="button"
+                    className="btn-primary flex-1"
+                    onClick={() => cart.openCart()}
+                  >
+                    View bag
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost flex-1"
+                    onClick={resetShowroom}
+                  >
+                    Continue
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary w-full"
+                onClick={() => {
+                  cart.add(product, activeColour.name, size, 1, false)
+                  stageStore.set({ showroomState: 'CART_FEEDBACK' })
+                }}
+              >
+                Add to bag · {money(product.price)}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => openProduct(product.slug, color % product.colours.length, size)}
+              className="mt-3 w-full cursor-pointer border border-[#2B303B] px-4 py-2.5 meta text-[#A5A8B0] transition-colors hover:border-[#C9AD82] hover:text-[#F3EFE6]"
+            >
+              Open 360° studio viewer
+            </button>
+          </div>
+        </aside>
+      </Frame>
+    </CopyOverlay>
+  )
+}
+
+function Scene10Copy({ inShop = false }: { inShop?: boolean }) {
+  const activeIndex = useSceneIndex()
+  const isSceneActive = activeIndex === 9 && !inShop
+
+  return (
+    <CopyOverlay scene={10}>
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-44"
-        style={{ background: 'linear-gradient(to bottom, rgba(232,227,217,0.97), rgba(232,227,217,0))' }}
+        className="pointer-events-none absolute inset-y-0 left-0 w-[min(740px,76vw)]"
+        style={{ background: VIGNETTE_GRADIENT }}
       />
-      <Frame className="justify-between pb-8 pt-28">
-        <div />
-
-        <HoverLabel />
-
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-          <div
-            data-ui
-            className="pointer-events-auto max-w-[318px] border border-oat bg-chalk p-5"
-            aria-live="polite"
-          >
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="meta text-ink/72">Selected</p>
-              <span className="meta text-ink/72">{product.symbol}</span>
-            </div>
-            <p className="type-product mt-2">{product.name}</p>
-            <p className="mt-1.5 text-[0.875rem] leading-snug text-walnut">
-              {product.fabric} · {product.fit}
-            </p>
-
-            <div className="mt-3 flex items-center gap-2">
-              <span className="meta text-ink/72">Colours</span>
-              <span className="flex gap-1">
-                {product.colours.map((c) => (
-                  <span
-                    key={c.name}
-                    className="h-2.5 w-2.5 rounded-full ring-1 ring-ink/15"
-                    style={{ background: c.hex }}
-                    title={c.name}
-                  />
-                ))}
-              </span>
-            </div>
-
-            <div className="mt-4 flex items-center justify-between border-t border-ink/10 pt-3">
-              <span className="type-price text-ink">{money(product.price)}</span>
-              <button className="meta link-line text-ink" onClick={() => openProduct(product.slug)}>
-                View garment
-              </button>
-            </div>
-            <p className="meta mt-3 text-ink/45">Click a shirt to look closer</p>
+      <Frame className="relative">
+        <div
+          className="absolute left-6 right-6 max-w-[560px] md:left-10 lg:left-16"
+          style={{ top: 'clamp(160px, 28vh, 300px)' }}
+        >
+          <p className="meta text-[#C9AD82]">10 / EVER · COLLECTION 01</p>
+          <h2 className="type-hero mt-3 text-[#F3EFE6]">Made to stay.</h2>
+          <div className="mt-6 flex items-center gap-0" aria-hidden>
+            <span className="block h-px w-8 bg-[#C9AD82]" />
+            <span className="block h-px w-24 bg-[#2B303B]" />
           </div>
-
-          <div data-ui className="pointer-events-auto flex flex-wrap items-center justify-end gap-3">
-            <p className="meta mr-2 hidden text-ink/72 sm:block">
-              Drag to look · arrow keys to move
-            </p>
-            <button className="btn-ghost text-ink" onClick={() => stageStore.set({ reset: reset + 1 })}>
-              Reset view
-            </button>
-            <button className="btn-primary" onClick={() => scrollToElementId('shop')}>
-              Open the store
-            </button>
-          </div>
-        </div>
-      </Frame>
-    </Section>
-  )
-}
-
-function Scene15() {
-  return (
-    <Section scene={15}>
-      <Frame className="justify-between pb-10 pt-28">
-        <div className="mx-auto max-w-[640px] text-center">
-          <p className="meta text-bronze">The memory</p>
-          <h2 className="type-hero mt-4">One thread, worn for years.</h2>
-          <p className="lede mx-auto mt-5 max-w-[390px] text-walnut">
-            It began as a single line. It ends as the shirt you reach for. The thread does not
-            disappear. It stays in the cloth.
+          <p className="type-body mt-5 max-w-[420px] text-[#A5A8B0]">
+            From one spun fibre to six enduring silhouettes. Built in natural long-staple cotton for
+            years of quiet wear.
           </p>
-        </div>
 
-        <div className="flex flex-col items-center gap-8">
-          <div className="pointer-events-auto flex flex-wrap justify-center gap-3">
-            <button className="btn-primary" onClick={() => scrollToElementId('scene-11')}>
-              Explore the collection
+          <div
+            className={`mt-8 flex flex-wrap items-center gap-3.5 ${
+              isSceneActive ? 'pointer-events-auto' : 'pointer-events-none'
+            }`}
+          >
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => scrollToElementId('collection')}
+            >
+              Enter the store
             </button>
-            <button className="btn-ghost text-ink" onClick={() => scrollToElementId('shop')}>
-              Continue shopping
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => scrollToTarget(0)}
+            >
+              Replay story
             </button>
           </div>
-          <p className="meta text-ink/72">EVEAR — symbolic wear · Spring 2027</p>
         </div>
       </Frame>
-    </Section>
+    </CopyOverlay>
   )
 }
 
-export function Cinematic() {
+export function Cinematic({ inShop = false }: { inShop?: boolean }) {
   return (
-    <div id="cinematic" className="relative">
-      <Scene01 />
-      <Scene02 />
-      <Scene03 />
-      <Scene04 />
-      <Scene05 />
-      <Scene06 />
-      <Scene07 />
-      <Scene08 />
-      <Scene09 />
-      <Scene10 />
-      <Scene11 />
-      <Scene12 />
-      <Scene13 />
-      <Scene14 />
-      <Scene15 />
-    </div>
+    <>
+      {/* Scroll-height tracks */}
+      <div id="cinematic" className="pointer-events-none relative">
+        {SCENES.map((s) => (
+          <section
+            key={s.id}
+            id={`scene-${s.num}`}
+            data-scene={s.num}
+            data-scene-id={s.id}
+            className="pointer-events-none relative"
+            style={{ height: `${s.height * 100}svh` }}
+          >
+            {TOLD[s.num] && (
+              <div className="sr-only">
+                {s.num === 1 ? <h1>{TOLD[1][0]}</h1> : <h2>{TOLD[s.num][0]}</h2>}
+                <p>{TOLD[s.num][1]}</p>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+
+      {/* Viewport-locked HUD layer for all 10 scenes */}
+      <div
+        className="pointer-events-none fixed inset-0 z-20"
+        style={{
+          opacity: inShop ? 0 : 1,
+          visibility: inShop ? 'hidden' : 'visible',
+        }}
+        aria-hidden={inShop}
+      >
+        <div
+          id="cinematic-hud"
+          className="pointer-events-none absolute inset-0 overflow-hidden text-[#F3EFE6]"
+        >
+          <Scene01Copy />
+          <Scene02Copy />
+          <Scene03Copy />
+          <Scene04Copy />
+          <Scene05Copy />
+          <Scene06Copy />
+          <Scene07Copy />
+          <Scene08Copy />
+          <Scene09Copy />
+          <Scene10Copy inShop={inShop} />
+        </div>
+      </div>
+    </>
   )
 }

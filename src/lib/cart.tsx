@@ -1,60 +1,87 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CartContext, lineKey, type CartLine, type CartState } from './cart-types'
-import { PRODUCTS, productBySlug, type Product } from './products'
-import { startScroll, stopScroll } from './smoothScroll'
+import { CartContext, MAX_QTY, lineKey, type CartState } from './cart-types'
+import { validLines } from './order'
+import type { Product } from './products'
 
 const KEY = 'evear.cart.v1'
+/** set just before leaving for the payment page, so a shared link cannot empty a bag */
+const PAYING = 'ever.paying'
+
+export const markPaying = () => {
+  try {
+    sessionStorage.setItem(PAYING, '1')
+  } catch {
+    // without it the return page keeps the bag, which is the safe side
+  }
+}
+
+const parseLines = (raw: string | null) => validLines(JSON.parse(raw ?? '{}')?.lines)
 
 function readStored(): CartState {
-  const empty: CartState = { lines: [], open: false, checkout: false, order: null }
+  let lines: CartState['lines'] = []
+  let paying = false
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return empty
-    const parsed = JSON.parse(raw) as { lines?: CartLine[] }
-    const lines = (parsed.lines ?? []).filter((l) => PRODUCTS.some((p) => p.slug === l.slug))
-    return { ...empty, lines }
+    lines = parseLines(localStorage.getItem(KEY))
+    paying = sessionStorage.getItem(PAYING) !== null
   } catch {
-    return empty
+    // unreadable storage starts an empty bag
   }
+  // shortcut: the return url is not proof of payment, add a Stripe webhook before automating fulfilment
+  const result = new URLSearchParams(window.location.search).get('order')
+  if (result === 'success' && paying) return { lines: [], open: false, checkout: true, done: 'paid' }
+  return { lines, open: result === 'cancelled', checkout: false, done: null }
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CartState>(readStored)
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify({ lines: state.lines }))
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ lines: state.lines }))
+    } catch {
+      // storage is blocked or full: the bag still works for this visit
+    }
   }, [state.lines])
 
   useEffect(() => {
-    const locked = state.open || state.checkout
-    document.body.style.overflow = locked ? 'hidden' : ''
-    if (locked) stopScroll()
-    else startScroll()
-    return () => {
-      document.body.style.overflow = ''
-      startScroll()
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== KEY) return
+      try {
+        const lines = parseLines(e.newValue)
+        setState((s) => (JSON.stringify(s.lines) === JSON.stringify(lines) ? s : { ...s, lines }))
+      } catch {
+        // another tab wrote something unreadable: keep this bag
+      }
     }
-  }, [state.open, state.checkout])
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      setState((s) => ({ ...s, open: false, checkout: false }))
+    try {
+      sessionStorage.removeItem(PAYING)
+    } catch {
+      // storage is blocked
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('order')) return
+    url.searchParams.delete('order')
+    window.history.replaceState(window.history.state, '', url)
   }, [])
 
-  const add = useCallback((product: Product, colour: string, size: string, qty = 1) => {
-    const id = lineKey(product.slug, colour, size)
-    setState((s) => {
-      const existing = s.lines.find((l) => l.id === id)
-      const lines = existing
-        ? s.lines.map((l) => (l.id === id ? { ...l, qty: Math.min(9, l.qty + qty) } : l))
-        : [...s.lines, { id, slug: product.slug, colour, size, qty }]
-      return { ...s, lines, open: true, checkout: false }
-    })
-  }, [])
+  const add = useCallback(
+    (product: Product, colour: string, size: string, qty = 1, openDrawer = true) => {
+      const id = lineKey(product.slug, colour, size)
+      setState((s) => {
+        const existing = s.lines.find((l) => l.id === id)
+        const lines = existing
+          ? s.lines.map((l) => (l.id === id ? { ...l, qty: Math.min(MAX_QTY, l.qty + qty) } : l))
+          : [...s.lines, { id, slug: product.slug, colour, size, qty }]
+        return { ...s, lines, open: openDrawer ? true : s.open, checkout: false }
+      })
+    },
+    [],
+  )
 
   const remove = useCallback((id: string) => {
     setState((s) => ({ ...s, lines: s.lines.filter((l) => l.id !== id) }))
@@ -66,7 +93,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       lines:
         qty <= 0
           ? s.lines.filter((l) => l.id !== id)
-          : s.lines.map((l) => (l.id === id ? { ...l, qty: Math.min(9, qty) } : l)),
+          : s.lines.map((l) => (l.id === id ? { ...l, qty: Math.min(MAX_QTY, qty) } : l)),
     }))
   }, [])
 
@@ -78,20 +105,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQty,
       openCart: () => setState((s) => ({ ...s, open: true, checkout: false })),
       closeCart: () => setState((s) => ({ ...s, open: false })),
-      startCheckout: () => setState((s) => ({ ...s, open: false, checkout: true, order: null })),
+      startCheckout: () => setState((s) => ({ ...s, open: false, checkout: true, done: null })),
       closeCheckout: () => setState((s) => ({ ...s, checkout: false })),
-      clear: () => setState((s) => ({ ...s, lines: [] })),
-      placeOrder: (total: number) =>
-        setState((s) => ({
-          ...s,
-          lines: [],
-          order: { number: `EV-${Math.floor(100000 + Math.random() * 899999)}`, total },
-        })),
+      finishPreview: () => setState((s) => ({ ...s, done: 'preview' })),
     }),
     [state, add, remove, setQty],
   )
 
   return <CartContext.Provider value={api}>{children}</CartContext.Provider>
 }
-
-export { productBySlug }

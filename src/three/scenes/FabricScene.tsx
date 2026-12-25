@@ -1,120 +1,171 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
-import { getWeaveGrain, getWeaveNormal } from '../../lib/textures'
-import { smooth } from '../../lib/glyphs'
-import { view } from '../../lib/scenes'
+import { useFrame, useThree } from '@react-three/fiber'
+import {
+  CLOTH_CENTER_Y_HANDOFF,
+  CLOTH_CENTER_Y_WEAVE,
+  CLOTH_HEIGHT,
+  CLOTH_WIDTH,
+  clothDrapeOffset,
+} from '../../lib/cloth'
+import { clamp01, easeCamera, view } from '../../lib/scenes'
+import { dye, still } from '../air'
+import { DYE_GAIN, createTwillMaterial } from '../fabricMaterial'
+import { useNarrowView } from '../useNarrowView'
 
-/** Scene 05 — fabric in wind. Macro weave, then the sheet pulls back into a cloth surface. */
+/**
+ * Scene 03 — Dark-Lit Sculpted Heavyweight Twill/Herringbone Drapery (`view.progress = 3.00..4.00`).
+ *
+ * 100% opaque (`transparent: false`, `depthWrite: true`), matching `ThreadScene` 1.00
+ * at `p = 0.00` (`[0, 0.04, -0.02]`, `foldAmp = 0.18`). Smoothly evolves bias-drape
+ * folds `0.18 -> 1.0` while a physical studio grazing key sweeps `-5.2 -> +5.2`.
+ */
 export function FabricScene() {
-  const mesh = useRef<THREE.Mesh>(null)
-  const sweep = useRef<THREE.SpotLight>(null)
-  const frame = useRef(0)
-  const normalMap = useMemo(getWeaveNormal, [])
-  const grain = useMemo(getWeaveGrain, [])
+  const narrow = useNarrowView()
+  const root = useRef<THREE.Group>(null)
+  const clothMesh = useRef<THREE.Mesh>(null)
+  const sweepKey = useRef<THREE.DirectionalLight>(null)
+  const prevFoldAmp = useRef(-1)
+  const camera = useThree((s) => s.camera)
 
-  // A finer grid looks a little better but does four times the work on every
-  // frame. This size keeps the cloth soft and the frame rate high.
+  // the hand on the cloth: where it points, where the cloth has followed to, how hard it presses
+  const hand = useMemo(
+    () => ({
+      ndc: new THREE.Vector2(),
+      movedAt: -Infinity,
+      aim: new THREE.Vector3(),
+      at: new THREE.Vector3(),
+      press: 0,
+    }),
+    [],
+  )
+  const ray = useMemo(() => new THREE.Raycaster(), [])
+  const plane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), [])
+
+  useEffect(() => {
+    const onPointer = (e: PointerEvent) => {
+      hand.ndc.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2)
+      hand.movedAt = performance.now()
+    }
+    window.addEventListener('pointermove', onPointer, { passive: true })
+    window.addEventListener('pointerdown', onPointer, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', onPointer)
+      window.removeEventListener('pointerdown', onPointer)
+    }
+  }, [hand])
+
+
   const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(2.9, 2.5, 52, 40)
+    const geo = new THREE.PlaneGeometry(CLOTH_WIDTH, CLOTH_HEIGHT, 112, 72)
     geo.userData.rest = Float32Array.from(geo.attributes.position.array)
+    geo.userData.drape = Float32Array.from(geo.attributes.position.array)
     return geo
   }, [])
 
-  const material = useMemo(
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: '#d5cabb',
-        roughness: 0.88,
-        metalness: 0,
-        sheen: 1,
-        sheenRoughness: 0.55,
-        sheenColor: new THREE.Color('#e8e3d9'),
-        normalMap,
-        normalScale: new THREE.Vector2(1.9, 1.9),
-        roughnessMap: grain,
-        side: THREE.DoubleSide,
-      }),
-    [normalMap, grain],
-  )
+  const material = useMemo(createTwillMaterial, [])
 
-  useFrame((state, delta) => {
-    const geo = geometry
-    const pos = geo.attributes.position as THREE.BufferAttribute
-    const rest = geo.userData.rest as Float32Array
-    const t = state.clock.elapsedTime
-    // At the end the cloth folds in on itself, so the next shot can open on it
-    // as the shirt. The ripple calms as it folds.
-    const gather = smooth(0.66, 1, view.local)
-    const calm = 1 - gather * 0.75
-    for (let i = 0; i < pos.count; i++) {
-      const x = rest[i * 3]
-      const y = rest[i * 3 + 1]
-      // Deep travelling folds layered over the ripple, with the fold depth
-      // growing toward the edges like a real sheet of cloth in air.
-      const edge = 0.45 + Math.min(1, Math.abs(x) / 1.45 * 0.7 + Math.abs(y) / 1.25 * 0.45)
-      const z =
-        (Math.sin(x * 1.15 + t * 0.7) * 0.42 +
-          Math.sin(y * 1.7 - t * 0.55) * 0.28 +
-          Math.sin((x * 0.7 + y) * 2.6 + t * 0.4) * 0.1 +
-          Math.sin(x * 2.4 - y * 1.2 + t * 0.45) * 0.24 +
-          Math.sin(y * 3.1 + t * 0.32) * 0.12) *
-        calm *
-        edge
-      pos.setZ(i, z)
+  const tmpOffset = useMemo<[number, number, number]>(() => [0, 0, 0], [])
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose()
+      material.dispose()
     }
-    pos.needsUpdate = true
-    // The normals matter more than the extra wave term: at half the rate the
-    // eye cannot tell, and the frame time drops a lot.
-    frame.current += 1
-    if (frame.current % 2 === 0) geo.computeVertexNormals()
-    // A slow light sweep, so the weave shows its depth as the cloth turns.
-    if (sweep.current) {
-      // A slow pass of light, not a glow strip: position moves, intensity holds.
-      sweep.current.position.x = Math.sin(t * 0.19) * 1.6 - 0.3
-      sweep.current.position.z = 2.2 + Math.cos(t * 0.14) * 0.7
-      sweep.current.intensity = 12
+  }, [geometry, material])
+
+  useFrame((_, delta) => {
+    if (root.current) {
+      root.current.visible = view.progress >= 3.0 && view.progress < 4.0
+      if (!root.current.visible) return
     }
-    if (mesh.current) {
-      mesh.current.rotation.z = 0.14 + Math.sin(t * 0.14) * 0.05 - gather * 0.1
-      mesh.current.rotation.y = 0.35 + Math.sin(t * 0.11) * 0.03 - gather * 0.5
-      mesh.current.rotation.x = -0.3 + gather * 1.05
-      mesh.current.scale.setScalar(1 - gather * 0.62)
-      mesh.current.position.y = 0.15 - gather * 0.55
+    const p = clamp01(view.progress - 3.0)
+    dye(material.color, DYE_GAIN)
+
+    // Smooth bias-drape folds evolving gracefully 0.18 -> 1.0
+    const foldAmp = 0.18 + 0.82 * easeCamera(clamp01(p / 0.72))
+    const refold = Math.abs(foldAmp - prevFoldAmp.current) > 1e-4
+    const drape = geometry.userData.drape as Float32Array
+    if (refold) {
+      prevFoldAmp.current = foldAmp
+      const rest = geometry.userData.rest as Float32Array
+      for (let i = 0; i < drape.length; i += 3) {
+        clothDrapeOffset(rest[i], rest[i + 1], foldAmp, tmpOffset)
+        drape[i] = rest[i] + tmpOffset[0]
+        drape[i + 1] = rest[i + 1] + tmpOffset[1]
+        drape[i + 2] = tmpOffset[2]
+      }
     }
-    void delta
+
+    // Touch: the cloth gives under the pointer, trails behind it, and eases back once it rests
+    const dt = Math.min(delta, 0.05)
+    const touching = !still() && performance.now() - hand.movedAt < 900
+    if (touching && clothMesh.current) {
+      ray.setFromCamera(hand.ndc, camera)
+      if (ray.ray.intersectPlane(plane, hand.aim)) clothMesh.current.worldToLocal(hand.aim)
+      if (hand.press < 0.02) hand.at.copy(hand.aim)
+    }
+    const pressed = hand.press > 0.002
+    hand.press = THREE.MathUtils.damp(hand.press, touching ? 1 : 0, touching ? 7 : 2.6, dt)
+    hand.at.lerp(hand.aim, 1 - Math.exp(-6 * dt))
+
+    if (refold || pressed || hand.press > 0.002) {
+      const pullX = THREE.MathUtils.clamp(hand.aim.x - hand.at.x, -0.3, 0.3) * 0.6 * hand.press
+      const pullY = THREE.MathUtils.clamp(hand.aim.y - hand.at.y, -0.3, 0.3) * 0.6 * hand.press
+      const pos = geometry.attributes.position as THREE.BufferAttribute
+      const out = pos.array as Float32Array
+      for (let i = 0; i < out.length; i += 3) {
+        const dx = drape[i] - hand.at.x
+        const dy = drape[i + 1] - hand.at.y
+        const g = Math.exp(-(dx * dx + dy * dy) / 0.11)
+        out[i] = drape[i] + pullX * g
+        out[i + 1] = drape[i + 1] + pullY * g
+        // the dent, with a soft rise around it where the cloth is pushed aside
+        out[i + 2] = drape[i + 2] + hand.press * (0.09 * Math.exp(-(dx * dx + dy * dy) / 0.4) - 0.27 * g)
+      }
+      pos.needsUpdate = true
+      geometry.computeVertexNormals()
+    }
+
+    // Center & Z ease smoothly from ThreadScene handoff (y=0.04, z=-0.02) -> ShapeScene handoff (y=0.05, z=0)
+    const poseK = easeCamera(clamp01(p / 0.35))
+    if (clothMesh.current) {
+      const y = THREE.MathUtils.lerp(CLOTH_CENTER_Y_WEAVE, CLOTH_CENTER_Y_HANDOFF, poseK)
+      const z = THREE.MathUtils.lerp(-0.02, 0, poseK)
+      clothMesh.current.position.set(0, y, z)
+    }
+
+    // 0.20..0.95: sweeping left-to-right physical grazing key (lx: -5.2 -> +5.2)
+    if (sweepKey.current) {
+      const sweepK = easeCamera(clamp01((p - 0.2) / 0.75))
+      const lx = THREE.MathUtils.lerp(-5.2, 5.2, sweepK)
+      sweepKey.current.position.set(lx, 1.8, 2.2)
+    }
   })
 
   return (
-    <group>
-      <ambientLight intensity={0.45} />
+    <group ref={root} scale={narrow ? 0.78 : 1}>
+      <hemisphereLight args={['#FBF8F5', '#332E2B', 0.24]} />
+
+      {/* Sweeping left-to-right grazing studio key carving velvety valleys & satin crests */}
       <directionalLight
-        position={[-3.4, 4.6, 1.2]}
-        intensity={1.6}
-        color="#f2efe8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0005}
-        shadow-camera-left={-3.5}
-        shadow-camera-right={3.5}
-        shadow-camera-top={3.5}
-        shadow-camera-bottom={-3.5}
+        ref={sweepKey}
+        position={[-5.2, 1.8, 2.2]}
+        color="#FFFDFB"
+        intensity={2.9}
+        castShadow={false}
       />
-      <directionalLight position={[3.2, 0.6, 1.6]} intensity={0.9} color="#e8e3d9" />
-      <directionalLight position={[4.2, -0.4, 2.2]} intensity={0.6} color="#d5cabb" />
-      <spotLight ref={sweep} position={[-1.6, 3.4, 2]} angle={0.5} penumbra={1} intensity={12} color="#f2efe8" distance={12} />
-      {/* A rim from behind gives the cloth an edge. There is no floor: the
-          fabric floats in the room, so no hard line cuts the frame in two.
-          A dark back wall behind it catches the cloth's shadow and gives
-          the frame the depth a flat sheet against black never has. */}
-      <directionalLight position={[-1.4, -1.8, -3.4]} intensity={0.7} color="#b9ae9c" />
-      <pointLight position={[2.6, 2.2, 0.6]} intensity={5} color="#f2efe8" distance={10} />
-      <pointLight position={[-3.2, 0.9, 1.2]} intensity={3} color="#f2efe8" distance={10} />
-      <mesh position={[0, 0, -3.4]} receiveShadow>
-        <planeGeometry args={[26, 18]} />
-        <meshStandardMaterial color="#d5cabb" roughness={0.96} metalness={0} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh ref={mesh} geometry={geometry} material={material} position={[0.1, 0.15, 0]} rotation={[-0.3, 0.35, 0.14]} castShadow receiveShadow />
+
+      {/* Warm champagne counter-rim */}
+      <directionalLight position={[3.6, -1.4, -1.6]} color="#E6C28B" intensity={1.6} />
+
+      <mesh
+        ref={clothMesh}
+        geometry={geometry}
+        material={material}
+        position={[0, CLOTH_CENTER_Y_WEAVE, -0.02]}
+        renderOrder={1}
+      />
     </group>
   )
 }

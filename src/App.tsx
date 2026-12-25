@@ -1,31 +1,59 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Stage } from './three/Stage'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Nav } from './components/Nav'
 import { Cinematic } from './components/Cinematic'
-import { Shop } from './components/Shop'
 import { CartDrawer } from './components/CartDrawer'
 import { Checkout } from './components/Checkout'
-import { ProductModal } from './components/ProductModal'
+import { ErrorBoundary, ReloadNote } from './components/ErrorBoundary'
 import { CartProvider } from './lib/cart'
-import { readScroll, scheduleScrollRead, useSceneIndex } from './lib/scenes'
-import { initSmoothScroll, startScroll, stopScroll } from './lib/smoothScroll'
+import { closeProduct, useOpenProduct } from './lib/productModal'
+import { readScroll, scheduleScrollRead } from './lib/scenes'
+import { initSmoothScroll } from './lib/smoothScroll'
 
-const INTRO_KEY = 'evear.intro.seen'
+// Everything that pulls in three.js loads after the first paint.
+const Stage = lazy(() => import('./three/Stage').then((m) => ({ default: m.Stage })))
+const ClothLibrary = lazy(() => import('./components/ClothLibrary'))
+const WalkShop = lazy(() => import('./components/WalkShop'))
+const Shop = lazy(() => import('./components/Shop').then((m) => ({ default: m.Shop })))
+const ProductModal = lazy(() =>
+  import('./components/ProductModal').then((m) => ({ default: m.ProductModal })),
+)
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+function Thread({ label, className = 'items-center' }: { label: string; className?: string }) {
+  return (
+    <div className={`flex min-h-svh justify-center ${className}`} role="status">
+      <span className="sr-only">{label}</span>
+      <span aria-hidden className="block h-px w-40 animate-pulse bg-[#C9AD82]" />
+    </div>
+  )
+}
+
+/** A lazy page section. It holds its id and a screen of height while loading or failed. */
+function LazySection({ id, name, children }: { id: string; name: string; children: ReactNode }) {
+  const shell = (content: ReactNode) => (
+    <section id={id} className="pointer-events-auto relative min-h-svh bg-[#090A0D]">
+      {content}
+    </section>
+  )
+  return (
+    <ErrorBoundary
+      fallback={shell(
+        <div className="px-6 py-32 md:px-16" role="alert">
+          <ReloadNote>{`${name} did not load. Check your connection and try again.`}</ReloadNote>
+        </div>,
+      )}
+    >
+      <Suspense fallback={shell(<Thread label={`Loading ${name.toLowerCase()}`} />)}>{children}</Suspense>
+    </ErrorBoundary>
+  )
+}
 
 export function App() {
   const [inShop, setInShop] = useState(false)
-  // The title card is pure motion, so a reduced-motion visitor goes straight to
-  // the story instead of waiting on a hold they cannot turn off.
-  const [intro, setIntro] = useState(() => {
-    if (typeof window === 'undefined') return true
-    if (prefersReducedMotion()) return false
-    return sessionStorage.getItem(INTRO_KEY) !== '1'
-  })
-  const index = useSceneIndex()
+  // The opaque sections after the story hide the stage, so it can stop rendering.
+  const [covered, setCovered] = useState(false)
+  const afterStory = useRef<HTMLDivElement>(null)
+  const shop = useRef<HTMLDivElement>(null)
+  const openSlug = useOpenProduct()
 
   useEffect(() => initSmoothScroll(), [])
 
@@ -34,7 +62,7 @@ export function App() {
     const onScroll = () => scheduleScrollRead()
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
-    const t = window.setTimeout(() => scheduleScrollRead(), 120)
+    const t = window.setTimeout(() => readScroll(), 120)
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
@@ -43,36 +71,20 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    const shop = document.getElementById('shop')
-    if (!shop) return
     const io = new IntersectionObserver(
-      ([entry]) => setInShop(entry.isIntersecting && entry.intersectionRatio > 0.04),
-      { threshold: [0.04, 0.15] },
+      (entries) => {
+        for (const e of entries) {
+          if (e.target === shop.current) setInShop(e.isIntersecting)
+          else setCovered(e.isIntersecting)
+        }
+      },
+      // on once the section's top edge has passed 55% of the viewport
+      { rootMargin: '0px 0px -45% 0px' },
     )
-    io.observe(shop)
+    io.observe(afterStory.current!)
+    io.observe(shop.current!)
     return () => io.disconnect()
   }, [])
-
-  // The title card holds the page still. It shows once per visit, then gets
-  // out of the way for the rest of the session.
-  useEffect(() => {
-    if (!intro) return
-    sessionStorage.setItem(INTRO_KEY, '1')
-    stopScroll('intro')
-    document.documentElement.style.overflow = 'hidden'
-    const t = window.setTimeout(() => {
-      setIntro(false)
-      document.documentElement.style.overflow = ''
-      startScroll('intro')
-    }, 2200)
-    return () => {
-      window.clearTimeout(t)
-      document.documentElement.style.overflow = ''
-    }
-  }, [intro])
-
-  // Every room is light except the one deliberate ink manifesto (scene 9).
-  const light = index !== 8
 
   return (
     <CartProvider>
@@ -81,20 +93,42 @@ export function App() {
       {/* persistent WebGL stage */}
       <div
         className="fixed inset-0 z-0"
-        style={{ opacity: inShop ? 0 : 1, transition: 'opacity 900ms cubic-bezier(0.22,1,0.36,1)' }}
-        aria-hidden={inShop}
+        style={{
+          opacity: covered ? 0 : 1,
+          transition: 'opacity 600ms cubic-bezier(0.22,1,0.36,1)',
+        }}
+        aria-hidden={covered}
       >
-        <Stage active={!inShop} />
+        <ErrorBoundary
+          fallback={
+            <div className="absolute left-6 right-6 top-[120px] md:left-auto md:right-16 md:max-w-[320px]" role="alert">
+              <ReloadNote>The 3D story did not load. You can still read on.</ReloadNote>
+            </div>
+          }
+        >
+          {/* clear of the hero copy: low on phones, right of it on wide screens */}
+          <Suspense
+            fallback={
+              <Thread
+                label="Loading the 3D story"
+                className="items-end pb-[18svh] md:items-center md:pb-0 md:pl-[45vw]"
+              />
+            }
+          >
+            <Stage active={!covered && !openSlug} />
+          </Suspense>
+        </ErrorBoundary>
       </div>
 
-      <Nav light={light} inShop={inShop} />
+      <Nav inShop={inShop} />
 
-      {/* scroll progress: one thread, top edge */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px]" aria-hidden>
+      {/* scroll progress: 1px champagne hairline along top edge */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-50 h-px" aria-hidden>
         <div
+          data-progress
           className="h-full origin-left"
           style={{
-            background: '#9b8061',
+            background: '#C9AD82',
             transform: 'scaleX(var(--evear-progress, 0))',
           }}
         />
@@ -103,50 +137,40 @@ export function App() {
       {/* the page layer never takes the pointer, so the 3D stage behind it can
           raycast the garments; interactive parts of the story opt back in */}
       <main className="pointer-events-none relative z-10">
-        <Cinematic />
-        <Shop />
+        <Cinematic inShop={covered} />
+        <div ref={afterStory}>
+          <LazySection id="collection" name="The collection">
+            <WalkShop />
+          </LazySection>
+          <LazySection id="cloth" name="The cloth library">
+            <ClothLibrary />
+          </LazySection>
+          <div ref={shop}>
+            <LazySection id="shop" name="The store">
+              <Shop />
+            </LazySection>
+          </div>
+        </div>
       </main>
 
       <CartDrawer />
       <Checkout />
-      <ProductModal />
-
-      <AnimatePresence>
-        {intro && (
-          <motion.div
-            key="intro"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-chalk"
-          >
-            <motion.p
-              initial={{ opacity: 0, letterSpacing: '0.62em' }}
-              animate={{ opacity: 1, letterSpacing: '0.42em' }}
-              transition={{ duration: 1.6, ease: [0.22, 1, 0.36, 1] }}
-              className="wordmark pl-[0.42em] text-[clamp(1.15rem,2.2vw,1.7rem)] text-ink"
-            >
-              Evear
-            </motion.p>
-            <div className="mt-7 h-px w-20 overflow-hidden bg-ink/12">
-              <motion.div
-                initial={{ x: '-100%' }}
-                animate={{ x: '0%' }}
-                transition={{ duration: 1.9, ease: [0.65, 0, 0.35, 1] }}
-                className="h-px w-full bg-terracotta"
-              />
+      <ErrorBoundary
+        fallback={
+          openSlug && (
+            <div className="fixed inset-x-0 bottom-0 z-[55] border-t border-[#C9AD82] bg-[#111318] p-6" role="alert">
+              <ReloadNote>The product page did not load. Your bag is safe.</ReloadNote>
+              <button type="button" className="btn-ghost mt-3" onClick={closeProduct}>
+                Close
+              </button>
             </div>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.5, duration: 1 }}
-              className="eyebrow mt-7"
-            >
-              Symbolic wear
-            </motion.p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )
+        }
+      >
+        <Suspense fallback={null}>
+          <ProductModal />
+        </Suspense>
+      </ErrorBoundary>
     </CartProvider>
   )
 }

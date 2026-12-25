@@ -1,8 +1,12 @@
 import { createStore, useStore } from './store'
 
-export const productModal = createStore<{ slug: string | null }>({ slug: null })
+type Open = { slug: string | null; colour: number; size: string }
 
-export const openProduct = (slug: string) => productModal.set({ slug })
+export const productModal = createStore<Open>({ slug: null, colour: 0, size: 'M' })
+
+/** Opens the product, keeping the colour and size the visitor already chose. */
+export const openProduct = (slug: string, colour = 0, size = 'M') =>
+  productModal.set({ slug, colour, size })
 export const closeProduct = () => productModal.set({ slug: null })
 
 export const useOpenProduct = () => useStore(productModal, (s) => s.slug)
