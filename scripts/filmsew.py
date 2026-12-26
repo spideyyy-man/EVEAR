@@ -123,7 +123,7 @@ def build(f):
             grow = sm((f - (CUT + 14) - (q % 23) * .35) / 6); t = np.linspace(0, grow, 7)[:, None]; pts = e + (d - e) * t; pts[:, 2] -= .10 * gap * (4 * t * (1 - t))[:, 0] * (1 - k)
             s = threads.splines.new('POLY'); s.points.add(6); s.points.foreach_set('co', np.c_[pts, np.ones(7)].astype(np.float32).ravel())
     up = sm((f - (CUT + 16)) / 20)
-    for o in (bar, hook): o.location = (0, 0, .5 * (1 - up)); o.hide_render = up <= 0
+    for o in (bar, hook): o.location = (0, 0, .5 * (1 - up)); o.hide_render = bool(up <= 0)
     roller.location.z = .9 * sm((f - CUT - 6) / 22)
     q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0))
 
@@ -133,4 +133,6 @@ r.resolution_x, r.resolution_y = WIDE, round(WIDE * 9 / 16); sc.view_settings.vi
 for f in range(A, B + 1, STEP):
     p = f'{OUT}/{f:04d}.png'
     if os.path.exists(p) and os.path.getsize(p) > 1000: continue
-    t = time.time(); build(f); r.filepath = p; bpy.ops.render.render(write_still=True); print('SHOT', f, round(time.time() - t, 1), flush=True)
+    t = time.time(); build(f)
+    if os.environ.get('DRY'): continue
+    r.filepath = p; bpy.ops.render.render(write_still=True); print('SHOT', f, round(time.time() - t, 1), flush=True)

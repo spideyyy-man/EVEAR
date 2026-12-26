@@ -1,8 +1,2 @@
-shop view:3
-shop light:first-light
-photo the-quiet-one 480 16
-photo quiet-crown 480 16
-thread 0,95,24 960 24
 sew 100,120,10 960 16
 sew 130,190,12 960 16
-pull 180,239,12 960 16
