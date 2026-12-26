@@ -1,18 +1,6 @@
-photo the-quiet-one 1280 48
-photo paper-thread 1280 48
-photo the-negative-space 1280 48
-photo second-skin 1280 48
-photo field-study 1280 48
-photo the-symbol 1280 48
-photo first-light 1280 48
-photo plain-word 1280 48
-photo undertone 1280 48
-photo low-voice 1280 48
-photo open-letter 1280 48
-photo margin 1280 48
-photo long-line 1280 48
-photo second-draft 1280 48
-photo half-measure 1280 48
-photo carry 1280 48
-photo loose-end 1280 48
-photo quiet-crown 1280 48
+sew 96,103,1 1600 40
+sew 104,111,1 1600 40
+sew 112,121,1 1600 40
+sew 96,103,1 720 40 tall
+sew 104,111,1 720 40 tall
+sew 112,121,1 720 40 tall

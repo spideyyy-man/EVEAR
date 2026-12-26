@@ -13,22 +13,21 @@ sm = lambda x: (lambda t: t * t * t * (t * (6 * t - 15) + 10))(np.clip(x, 0, 1))
 slug = 'the-quiet-one'; mat = cloth_material(slug); mat.node_tree.nodes['dye'].outputs[0].default_value = (*[v * .92 for v in lin('#e9e3d6')], 1)
 
 
-def woven(m, pitch=.0017, k=8, px=96):
-    """the threads the loom has just laid, one over one, seen from a hand's width"""
-    g = np.random.default_rng(4); N_ = k * px; t = (np.arange(N_) + .5) / px; U, V_ = np.meshgrid(t, t, indexing='ij'); iu, iv = U.astype(int), V_.astype(int); fu, fv = U - iu - .5, V_ - iv - .5
-    over = (iu + iv) % 2 * 2 - 1; bend = np.cos(math.pi * fu) * np.cos(math.pi * fv)
-    lay = lambda f, a, i, s: np.sqrt(np.clip(1 - (f / .49) ** 2, 0, 1)) + .04 * np.sin(2 * math.pi * (a * 5 + f * 2.2 * s)) + .05 * g.standard_normal(k)[i]
-    up = lay(fu, V_, iu, 1) + .75 * over * np.cos(math.pi * fv); ac = lay(fv, U, iv, -1) - .75 * over * np.cos(math.pi * fu)
-    h = np.maximum(up, ac); h = (h - h.min()) / (h.max() - h.min()); tone = np.where(up > ac, 1 + .05 * g.standard_normal(k)[iu], .95 + .05 * g.standard_normal(k)[iv]) * (.30 + .75 * np.clip(h * 1.25, 0, 1) ** .8)
-    img = bpy.data.images.new('weave', N_, N_, float_buffer=True, is_data=True); img.pixels.foreach_set(np.stack([tone, h, h, np.ones_like(h)], -1).transpose(1, 0, 2).astype(np.float32).ravel())
+def woven(m, pitch=.0017, k=16, px=96):
+    """the threads the loom has just laid, photographed from above by thread.py, repeated without a seam"""
+    im = bpy.data.images.load(os.environ['SWATCH']); im.colorspace_settings.name = 'sRGB'; n_ = im.size[0]; a = np.empty(n_ * n_ * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(n_, n_, 4)[..., :3].mean(-1); a = np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+    assert n_ == 18 * px, n_
+    cells = a.reshape(9, 2 * px, 9, 2 * px).mean((1, 3)); g = (np.arange(n_) + .5) / (2 * px) - .5; low = np.stack([np.interp(g, np.arange(9), q) for q in cells]); low = np.stack([np.interp(g, np.arange(9), q) for q in low.T], 1); a = a / low
+    w = np.linspace(0, 1, 2 * px); a[:2 * px] = a[:2 * px] * w[:, None] + a[-2 * px:] * (1 - w[:, None]); a[:, :2 * px] = a[:, :2 * px] * w + a[:, -2 * px:] * (1 - w); a = a[:-2 * px, :-2 * px]; N_ = k * px
+    img = bpy.data.images.new('weave', N_, N_, float_buffer=True, is_data=True); h = np.clip(a, 0, 1.3) / 1.3; img.pixels.foreach_set(np.stack([a * .97, h, h, np.ones_like(h)], -1).astype(np.float32).ravel())
     nt = m.node_tree; L = nt.links; bs = nt.nodes['Principled BSDF']; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'cut'; mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = [1 / (pitch * k)] * 3; im = nt.nodes.new('ShaderNodeTexImage'); im.image = img; im.interpolation = 'Cubic'; sp = nt.nodes.new('ShaderNodeSeparateColor')
     L.new(at.outputs['Vector'], mp.inputs[0]); L.new(mp.outputs[0], im.inputs[0]); L.new(im.outputs[0], sp.inputs[0])
-    b = nt.nodes.new('ShaderNodeBump'); b.name = 'laid'; b.inputs['Distance'].default_value = .0011; L.new(sp.outputs[1], b.inputs['Height']); L.new(bs.inputs['Normal'].links[0].from_socket, b.inputs['Normal']); L.new(b.outputs[0], bs.inputs['Normal'])
+    b = nt.nodes.new('ShaderNodeBump'); b.name = 'laid'; b.inputs['Distance'].default_value = .00035; L.new(sp.outputs[1], b.inputs['Height']); L.new(bs.inputs['Normal'].links[0].from_socket, b.inputs['Normal']); L.new(b.outputs[0], bs.inputs['Normal'])
     mx = nt.nodes.new('ShaderNodeMix'); mx.name = 'tone'; mx.data_type = 'FLOAT'; mx.inputs[2].default_value = 1; L.new(sp.outputs[0], mx.inputs[3]); v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'SCALE'; src = bs.inputs['Base Color'].links[0].from_socket; to = [l.to_socket for l in src.links]; L.new(src, v.inputs[0]); L.new(mx.outputs[0], v.inputs['Scale'])
     for s_ in to: L.new(v.outputs[0], s_)
 
 
-woven(mat)
+if A < CUT: woven(mat)
 info = json.load(open(SEW + '/film/shirt.json')); n = info['n']; raw = np.fromfile(SEW + '/film/shirt.pts', '<f4'); uv = raw[:2 * n].reshape(n, 2).astype(float); first = raw[2 * n:].reshape(n, 3).astype(float)
 run = np.fromfile(SEW + '/film/shirt.f32', '<f4').reshape(-1, n, 3).astype(float); tri = np.array(info['tri']).reshape(-1, 3); names = info['names']; panel = np.zeros(n, int)
 for k, (a, b) in enumerate(names.values()): panel[a:b + 1] = k
@@ -183,7 +182,7 @@ def build(f):
     for o in (bar, hook): o.location = (0, 0, .5 * (1 - up)); o.hide_render = bool(up <= 0)
     roller.location.z = .9 * sm((f - CUT - 6) / 22)
     # from across the room the threads close up into plain cloth
-    k_ = 1 - sm((f - 102) / 18); mat.node_tree.nodes['laid'].inputs['Strength'].default_value = .9 * k_; mat.node_tree.nodes['tone'].inputs[0].default_value = k_
+    if f < CUT and A < CUT: k_ = 1 - sm((f - 104) / 16); mat.node_tree.nodes['laid'].inputs['Strength'].default_value = .9 * k_; mat.node_tree.nodes['tone'].inputs[0].default_value = k_
     if os.environ.get('TALL'): cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 20.25 * (1.3 + .9 * float(sm((f - 100) / 24)) - .5 * float(sm((f - 150) / 30)))  # a phone stands further back
     q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0)) if f > 118 else max(.02, (look - co.location).length + float(wave(np.array(q[3]), np.array(q[5]), f, 1.)))
 

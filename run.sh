@@ -13,7 +13,8 @@ case $1 in
     B "$W/sew/studio2.py" -- fold "$W/sew/f" "$W/folded" "$W/sew/products.json" ${4:-48} 640 $2:0 $2:1 $2:2
     mv "$W/hung" "$W/folded" results/ ;;
   thread) B "$W/film/thread.py" -- "$W/out" ${2//,/ } $spp $size; mv "$W"/out/* results/ ;;
-  sew) B "$W/film/filmsew.py" -- "$W/sew" "$SHOP/plaster.jpg" "$W/out" ${2//,/ } $spp $size; mv "$W"/out/* results/ ;;
+  sew) export SWATCH="$W/swatch.png"; [ "${2%%,*}" -lt 122 ] && TALL= B "$W/film/thread.py" -- "$W/out" 95 95 1 48 1728
+    B "$W/film/filmsew.py" -- "$W/sew" "$SHOP/plaster.jpg" "$W/out" ${2//,/ } $spp $size; mv "$W"/out/* results/ ;;
   pull) B "$W/store/shoot.py" -- "$W" "film:$2,$size,$spp"; mv "$W"/film/shop/* results/ ;;
 esac
 [ -n "$(ls -A results)" ]; find results -type f | head -20

@@ -170,6 +170,9 @@ r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.samples = SPP; c.use_adapti
 r.resolution_x, r.resolution_y = WIDE, round(WIDE * (16 / 9 if os.environ.get('TALL') else 9 / 16)); r.use_persistent_data = False; r.use_motion_blur = False
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .1
 import time
+if os.environ.get('SWATCH'):  # the finished weave from straight above, 18 threads square: the next chapter's cloth is made of it
+    build(95); cam.type = 'ORTHO'; cam.sensor_fit = 'AUTO'; cam.ortho_scale = 18 * P; cam.dof.use_dof = False; co.location = (0, 0, 6); co.rotation_euler = (0, 0, 0); r.resolution_x = r.resolution_y = 1728; c.samples = 48
+    sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.view_settings.exposure = -1; r.filepath = os.environ['SWATCH']; bpy.ops.render.render(write_still=True); sys.exit(0)
 for f in range(A, B + 1, STEP):
     p = f'{OUT}/{f:04d}.png'
     if os.path.exists(p) and os.path.getsize(p) > 1000: continue
