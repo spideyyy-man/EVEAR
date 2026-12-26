@@ -210,7 +210,7 @@ def garment(IN, slug, mat):
 
 
 def beanie(mat):
-    nu, nv = 240, 70; V = []; uvs = []
+    nu, nv = 384, 48; V = []
     for j in range(nv):
         t = j / (nv - 1)
         # outer wall down from the crown, then the turned-up fold
@@ -219,10 +219,12 @@ def beanie(mat):
         for i in range(nu):
             a = 2 * math.pi * i / nu; k = noise.noise(Vector((math.cos(a) * 2, math.sin(a) * 2, z * 14)))
             rr = r * (1 + .05 * k) + .0011 * math.cos(a * 96) * (1 if r > .03 else 0)
-            V.append((rr * math.cos(a), rr * math.sin(a) * .8, z + .006 * noise.noise(Vector((math.cos(a) * 1.5, math.sin(a) * 1.5, 7))))); uvs.append((a * .09, t * .3))
+            V.append((rr * math.cos(a), rr * math.sin(a) * .8, z + .006 * noise.noise(Vector((math.cos(a) * 1.5, math.sin(a) * 1.5, 7)))))
     F = [(j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i) for j in range(nv - 1) for i in range(nu)]
-    o = obj('piece', V, F, mat); me = o.data; n = len(me.loops); co = np.empty(n, np.int32); me.loops.foreach_get('vertex_index', co)
-    a = me.attributes.new('cut', 'FLOAT_VECTOR', 'CORNER'); U = np.array(uvs)[co]; a.data.foreach_set('vector', np.c_[U, np.zeros(n)].astype(np.float32).ravel())
+    o = obj('piece', V, F, mat); me = o.data; n = len(me.loops)
+    # opened flat along the back; the turned-up fold is a piece of its own, as it faces the other way
+    J, I = np.divmod(np.arange(len(F)), nu); U = np.stack([np.c_[(I + i) * 2 * math.pi / nu * .09, (J + j) / (nv - 1) * .3 + .05 * (J / (nv - 1) >= .72)] for j, i in ((0, 0), (0, 1), (1, 1), (1, 0))], 1).reshape(-1, 2)
+    a = me.attributes.new('cut', 'FLOAT_VECTOR', 'CORNER'); a.data.foreach_set('vector', np.c_[U, np.zeros(n)].astype(np.float32).ravel())
     for k, v in (('rib', .0), ('dhem', 9.), ('dseam', 9.)): me.attributes.new(k, 'FLOAT', 'CORNER').data.foreach_set('value', np.full(n, v, np.float32))
     s = o.modifiers.new('t', 'SOLIDIFY'); s.thickness = .004
     return o, {'kind': 'cap'}, np.array(V), np.array([f[:3] for f in F])

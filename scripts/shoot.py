@@ -26,6 +26,19 @@ wearing = [o for o in bpy.data.objects if o.name.startswith(('fig_', 'trs_', 'te
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.clip_start = .02; cam.sensor_width = 36
 
 
+
+def resew():
+    """the store was fitted out before the cloth was finished: put the finished pieces on show"""
+    sys.path.insert(0, W + '/sew'); from cloth import garment, beanie
+    for o in fronts:
+        s = o.name[6:]; m = o.data.materials[0]; at = next(q for p in PLAN['places'] for q in p['pieces'] if q['slug'] == s); table = s == 'plain-word'
+        n = beanie(m)[0] if s == 'quiet-crown' else garment(f"{W}/sew/{'f' if table else 'h'}", s, m)[0]; n.modifiers.clear(); o.data = n.data; bpy.data.objects.remove(n); o.data.validate()
+        if table: v = np.array([q.co for q in o.data.vertices]); a, b = v.min(0), v.max(0); o.location = P(at['at'][0], at['y'], at['at'][1]) - Vector(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2]))
+
+
+if any(j.split(':')[0] in ('light', 'film') for j in JOBS): resew()
+
+
 def surfaces():
     """the store's surfaces, dressed with the photographs the site already uses"""
     A_ = os.environ['SHOP']

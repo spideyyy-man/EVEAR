@@ -1,6 +1,61 @@
-sew 96,103,1 1600 40
-sew 104,111,1 1600 40
-sew 112,121,1 1600 40
-sew 96,103,1 720 40 tall
-sew 104,111,1 720 40 tall
-sew 112,121,1 720 40 tall
+shop light:the-quiet-one
+shop light:first-light
+shop light:paper-thread
+shop light:margin
+shop light:second-skin
+shop light:open-letter
+shop light:undertone
+shop light:low-voice
+shop light:long-line
+shop light:second-draft
+shop light:the-negative-space
+shop light:half-measure
+shop light:plain-word
+shop light:the-symbol
+shop light:field-study
+shop light:carry
+shop light:loose-end
+shop light:quiet-crown
+thread 88,95,1 1600 40
+sew 128,135,1 1600 40
+pull 180,185,1 1600 40
+pull 186,191,1 1600 40
+pull 192,197,1 1600 40
+pull 198,203,1 1600 40
+pull 204,209,1 1600 40
+pull 210,215,1 1600 40
+pull 216,221,1 1600 40
+pull 222,227,1 1600 40
+pull 228,233,1 1600 40
+pull 234,239,1 1600 40
+pull 180,185,1 720 40 tall
+pull 186,191,1 720 40 tall
+pull 192,197,1 720 40 tall
+pull 198,203,1 720 40 tall
+pull 204,209,1 720 40 tall
+pull 210,215,1 720 40 tall
+pull 216,221,1 720 40 tall
+pull 222,227,1 720 40 tall
+pull 228,233,1 720 40 tall
+pull 234,239,1 720 40 tall
+thread 0,7,1 720 40 tall
+thread 8,15,1 720 40 tall
+thread 16,23,1 720 40 tall
+thread 24,31,1 720 40 tall
+thread 32,39,1 720 40 tall
+thread 40,47,1 720 40 tall
+thread 48,55,1 720 40 tall
+thread 56,63,1 720 40 tall
+thread 64,71,1 720 40 tall
+thread 72,79,1 720 40 tall
+thread 80,87,1 720 40 tall
+thread 88,95,1 720 40 tall
+sew 122,127,1 720 40 tall
+sew 128,135,1 720 40 tall
+sew 136,143,1 720 40 tall
+sew 144,151,1 720 40 tall
+sew 152,159,1 720 40 tall
+sew 160,167,1 720 40 tall
+sew 168,175,1 720 40 tall
+sew 176,183,1 720 40 tall
+sew 184,191,1 720 40 tall
