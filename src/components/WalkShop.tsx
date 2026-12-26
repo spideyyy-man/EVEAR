@@ -7,6 +7,7 @@ import { openProduct, useOpenProduct } from '../lib/productModal'
 import { PRODUCTS, money, productBySlug } from '../lib/products'
 import { useStore } from '../lib/store'
 import { nearest, type Spot } from '../lib/walk'
+import { scrollToElementId } from '../lib/smoothScroll'
 import { still } from '../lib/still'
 import { FIGURES } from '../three/shop/Figures'
 import type { Outfit } from '../three/shop/Garments'
@@ -102,7 +103,7 @@ export default function WalkShop() {
         soon.disconnect()
         loadRoom().then(setRoom, setFailed)
       },
-      { rootMargin: '120% 0px' },
+      { rootMargin: '400% 0px' } // from the middle of the film, so the shop is ready by its end,
     )
     const now = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.02 })
     const shape = new ResizeObserver(() => setTall(el.clientWidth < el.clientHeight))
@@ -242,7 +243,7 @@ export default function WalkShop() {
       ref={section}
       id="collection"
       aria-labelledby="collection-title"
-      className="pointer-events-auto relative h-[100svh] min-h-[600px] overflow-hidden bg-[#2a2420] text-[#F3EFE6]"
+      className="pointer-events-auto relative h-[100dvh] min-h-[600px] overflow-hidden bg-[#2a2420] text-[#F3EFE6]"
     >
       <h2 id="collection-title" className="sr-only">
         Collection
@@ -459,6 +460,9 @@ export default function WalkShop() {
           onClick={() => go({ kind: 'fitting' })}
         >
           Fitting room
+        </button>
+        <button type="button" className={tab} onClick={() => scrollToElementId('shop')}>
+          All pieces
         </button>
       </nav>
     </section>

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
 import depthUrl from '../../assets/shop/depth.bin?url'
 import peopleUrl from '../../assets/shop/people.bin?url'
+import { again } from '../../lib/again'
 import { fetchStop } from './photographs'
 
 export type Place = (typeof plan.places)[number]
@@ -26,9 +27,11 @@ const KINDS = { f4: Float32Array, i2: Int16Array, u2: Uint16Array, u4: Uint32Arr
 
 /** Reads a file written by tools/shop/pack.py: a gzipped list of named number arrays. Gzipped by us, as not every host compresses unknown types. */
 async function read(url: string): Promise<Arrays> {
-  const r = await fetch(url)
-  if (!r.ok || !r.body) throw new Error(`${url}: ${r.status}`)
-  const data = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const data = await again(async () => {
+    const r = await fetch(url)
+    if (!r.ok || !r.body) throw new Error(`${url}: ${r.status}`)
+    return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  })
   const head = new DataView(data).getUint32(0, true)
   const list = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as [string, keyof typeof KINDS, number][]
   const out: Arrays = {}
@@ -63,7 +66,7 @@ const sheets = import.meta.glob<string>('../../assets/shop/fronts/*.webp', { eag
 
 async function front(slug: string): Promise<Front> {
   const file = `../../assets/shop/fronts/${slug}`
-  const [a, light] = await Promise.all([read(shapes[`${file}.bin`]), new THREE.TextureLoader().loadAsync(sheets[`${file}.webp`])])
+  const [a, light] = await Promise.all([read(shapes[`${file}.bin`]), again(() => new THREE.TextureLoader().loadAsync(sheets[`${file}.webp`]))])
   light.flipY = false
   light.channel = 1
   light.colorSpace = THREE.SRGBColorSpace

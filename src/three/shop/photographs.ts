@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { again } from '../../lib/again'
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
 import type { Spot } from '../../lib/walk'
 import { LIGHT_RANGE } from './light'
@@ -23,7 +24,7 @@ export function fetchStop(i: number) {
   let p = pictures.get(i)
   if (!p) {
     const url = (kind: string) => files[`../../assets/shop/stops/${kind}-${String(i).padStart(2, '0')}.webp`]
-    p = Promise.all([loader.loadAsync(url('pano')), loader.loadAsync(url('view'))])
+    p = Promise.all(['pano', 'view'].map((kind) => again(() => loader.loadAsync(url(kind))))) as Promise<[ImageBitmap, ImageBitmap]>
     pictures.set(i, p)
     p.catch(() => pictures.delete(i))
   }

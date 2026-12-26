@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useCart } from '../lib/cart-types'
 import { filmStore } from '../lib/film'
-import { scrollToElementId, scrollToTarget } from '../lib/smoothScroll'
+import { pageStore } from '../lib/page'
+import { scrollToElementId } from '../lib/smoothScroll'
+import { useStore } from '../lib/store'
 
 const ITEMS = [
   { label: 'Story', id: 'cinematic' },
@@ -13,32 +15,13 @@ const ITEMS = [
 export function Nav() {
   const cart = useCart()
   const count = cart.lines.reduce((n, l) => n + l.qty, 0)
-  const bar = useRef<HTMLElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [active, setActive] = useState('Story')
-  const [solid, setSolid] = useState(false)
-
-  useEffect(() => {
-    // looked up on each scroll because the sections load late
-    const read = () => {
-      const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top ?? Infinity
-      const middle = window.innerHeight / 2
-      // the shop stands behind the end of the film, so its place alone does not say that it is showing
-      setActive(
-        top('shop') < middle ? 'Store' : top('cloth') < middle ? 'Cloth' : filmStore.get().passed ? 'Collection' : 'Story',
-      )
-      // clear over the film and the shop; the pages below have type and light walls, so they get a bar
-      setSolid(top('cloth') < (bar.current?.offsetHeight ?? 0))
-    }
-    read()
-    const unwatch = filmStore.subscribe(read)
-    window.addEventListener('scroll', read, { passive: true })
-    return () => {
-      unwatch()
-      window.removeEventListener('scroll', read)
-    }
-  }, [])
+  const page = useStore(pageStore, (s) => s.page)
+  const passed = useStore(filmStore, (s) => s.passed)
+  const active = page === 'shop' ? 'Store' : page === 'cloth' ? 'Cloth' : passed ? 'Collection' : 'Story'
+  // clear over the film and the shop; the other pages have type and light walls, so they get a bar
+  const solid = page !== null
 
   // scrolling on draws the menu up again; the last of a glide does not
   useEffect(() => {
@@ -53,7 +36,6 @@ export function Nav() {
 
   return (
     <header
-      ref={bar}
       className="nav fixed inset-x-0 top-0 z-40 text-[#F3EFE6]"
       data-solid={solid || menuOpen || undefined}
       data-menu={menuOpen || undefined}
@@ -99,7 +81,7 @@ export function Nav() {
           aria-label="EVER, back to the beginning"
           onClick={(e) => {
             e.preventDefault()
-            scrollToTarget(0)
+            scrollToElementId('top')
           }}
         >
           EVER

@@ -1,3 +1,4 @@
+import { again } from './again.ts'
 import { createStore } from './store.ts'
 
 /** Where the visitor is in the film. `passed`: scrolled to its end. `open`: it has cleared off the live shop behind it. */
@@ -135,7 +136,8 @@ export class Film {
     this.keep = keep
     this.onChange = onChange
     this.blobs = new Array(count)
-    this.stream(url).catch((e) => {
+    // shortcut: a dropped film starts over, ask for the missing range if that proves too slow
+    again(() => this.stream(url), () => this.stop.signal.aborted).catch((e) => {
       if (this.stop.signal.aborted) return
       console.warn('Film stopped loading', e)
       // the first coarse pass is enough to tell the story
@@ -153,7 +155,7 @@ export class Film {
       const { done, value } = await pieces.read()
       if (done) break
       for (const { frame, data } of reader.push(value)) {
-        this.blobs[frame] = new Blob([data as Uint8Array<ArrayBuffer>], { type: 'image/webp' })
+        this.blobs[frame] ??= new Blob([data as Uint8Array<ArrayBuffer>], { type: 'image/webp' })
         got++
       }
       this.fill()

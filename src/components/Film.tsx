@@ -151,6 +151,7 @@ export function Film() {
 
     const tick = (now: number) => {
       raf = 0
+      if (!stage.current!.offsetHeight) return // another page is open; the film keeps its place
       const dt = Math.min((now - (last || now - 16)) / 1000, 0.1)
       last = now
       const { scrolled, range, height, to } = measure()
@@ -194,6 +195,7 @@ export function Film() {
     }
 
     const resize = () => {
+      if (!canvas.clientWidth) return
       const dpr = Math.min(window.devicePixelRatio, 2)
       canvas.width = Math.round(canvas.clientWidth * dpr)
       canvas.height = Math.round(canvas.clientHeight * dpr)

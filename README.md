@@ -1,6 +1,6 @@
 # EVER
 
-A storefront for an eighteen piece clothing collection. The page opens as a film that scrolling plays, from a single thread to a shirt on its hanger, backs out into a shop you can walk around, continues into a cloth library, and ends in a store with a bag and checkout.
+A storefront for an eighteen piece clothing collection. The page opens as a film that scrolling plays, from a single thread to a shirt on its hanger, and ends in a shop you can walk around and buy from. The cloth library (`#cloth`) and the full store (`#shop`) open as pages of their own from the menu.
 
 Vite 6, React 19, three.js through React Three Fiber, GSAP, Framer Motion, Lenis, Tailwind 4.
 

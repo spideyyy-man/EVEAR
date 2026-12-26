@@ -1,4 +1,5 @@
 import Lenis from 'lenis'
+import { pageStore, showPage } from './page'
 
 let lenis: Lenis | null = null
 const locks = new Set<string>()
@@ -43,12 +44,26 @@ export function scrollToTarget(target: number | string | HTMLElement, offset = 0
 /** Immediate deterministic jump synced with Lenis. */
 export function scrollToImmediate(y: number) {
   if (lenis) {
+    lenis.resize() // it learns of a new page height late, and would stop at the old one
     lenis.scrollTo(y, { immediate: true, force: true })
   }
   window.scrollTo({ top: y, behavior: 'auto' })
 }
 
 export function scrollToElementId(id: string, offset = 0) {
+  const page = id === 'shop' || id === 'cloth' ? id : null
+  if (page !== pageStore.get().page) {
+    showPage(page)
+    requestAnimationFrame(() => {
+      const el = document.getElementById(id)
+      if (!el) return
+      // another page is a cut, not a ride through everything in between
+      if (!page) scrollToImmediate((el.closest('[data-seat]') ?? el).getBoundingClientRect().top + window.scrollY + (el.closest('[data-seat]') ? window.innerHeight / 2 : 0))
+      el.tabIndex = -1
+      el.focus({ preventScroll: true })
+    })
+    return
+  }
   const el = document.getElementById(id)
   if (!el) return
   // a pinned section moves inside its seat, so the seat says where it is
