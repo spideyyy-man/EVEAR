@@ -662,37 +662,6 @@ html[data-tone='ink'] .nav:not([data-solid]) {
   }
 }
 
-/* ---------- Scene copy containers (driven deterministically from JS view.progress) ---------- */
-[data-scene-copy] {
-  will-change: opacity, transform;
-}
-
-/* ---------- WebGL fallback ---------- */
-.stage-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
-  height: 100%;
-  padding: 2rem;
-  text-align: center;
-  color: var(--text-ivory);
-  background: var(--bg-obsidian);
-}
-
-.stage-fallback p {
-  max-width: 44ch;
-  font-size: 0.95rem;
-  line-height: 1.6;
-  color: var(--text-silver);
-}
-
-.stage-fallback .display {
-  color: var(--text-ivory);
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-}
-
 /* ---------- Lenis ---------- */
 html.lenis,
 html.lenis body {

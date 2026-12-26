@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** Path-traced light is stored as sqrt(light / range). Must match tools/shop/pack.py. */
+/** Path-traced light is stored as sqrt(light / range). Must match tools/render/pack.py. */
 export const LIGHT_RANGE = 6
 
 /** Where the room was photographed from for its reflections. */

@@ -25,7 +25,7 @@ export type ShopRoom = {
 type Arrays = Record<string, Float32Array | Int16Array | Uint16Array | Uint32Array | Uint8Array | Int8Array>
 const KINDS = { f4: Float32Array, i2: Int16Array, u2: Uint16Array, u4: Uint32Array, u1: Uint8Array, i1: Int8Array }
 
-/** Reads a file written by tools/shop/pack.py: a gzipped list of named number arrays. Gzipped by us, as not every host compresses unknown types. */
+/** Reads a file written by tools/render/pack.py: a gzipped list of named number arrays. Gzipped by us, as not every host compresses unknown types. */
 async function read(url: string): Promise<Arrays> {
   const data = await again(async () => {
     const r = await fetch(url)

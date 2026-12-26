@@ -8,7 +8,7 @@ import { LIGHT_RANGE } from './light'
  * The shop is photographed, not shaded. A path tracer took a picture all round, and a sharper one straight
  * ahead, from every place a visitor stops. Here they are thrown back onto the real shapes of the room, so
  * standing still shows the photograph itself and walking blends the nearest ones with true parallax.
- * Must match tools/shop/shoot.py and pack.py.
+ * Must match tools/render/shoot.py and pack.py.
  */
 const files = import.meta.glob<string>('../../assets/shop/stops/*.webp', { eager: true, query: '?url', import: 'default' })
 const EYE = 1.58

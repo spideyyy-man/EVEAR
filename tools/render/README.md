@@ -17,4 +17,3 @@ The film, the shop and the product photographs are path traced in Blender Cycles
 
 To render again, push `render.yml` to `.github/workflows` and the scripts to a `render` branch, list the jobs in `jobs.txt`, and publish the scene files as a release named `render-inputs`. Those files are not in the repository; a copy is in `.render/`, which Git ignores, on the machine that made them. Back it up.
 
-`tools/shop` is the earlier version of the shop and is no longer used.

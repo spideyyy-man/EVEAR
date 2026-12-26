@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { still } from '../air'
+import { still } from '../../lib/still'
 
 const vertexShader = 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 

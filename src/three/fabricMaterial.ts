@@ -1,11 +1,6 @@
 import * as THREE from 'three'
 import type { Fabric } from '../lib/fabrics'
-import {
-  getDarkTwillAlbedo,
-  getDarkTwillNormal,
-  getDarkTwillRoughness,
-  getStoneBronzeGrain,
-} from '../lib/textures'
+import { getStoneBronzeGrain } from '../lib/textures'
 import { getWeave } from '../lib/weave'
 
 /* PC and mobile: 5 extra texture reads on a garment, none dependent, no extra pass. */
@@ -97,33 +92,4 @@ export function setFabric(mat: THREE.MeshPhysicalMaterial, fabric: Fabric, colou
   // fibre halo carries the dye, dark cloth most of all, or black silk turns brown
   const light = Math.min(1, mat.color.g * 1.6)
   mat.sheenColor.set(sheenColour ?? fabric.sheenColor).lerp(mat.color, 0.96 - 0.5 * light)
-}
-
-/** Lifts the dark twill albedo so the scene's dye shows. */
-export const DYE_GAIN = 2.6
-
-/** The bolt of twill that hangs through weaving, fabric reveal and formation. */
-export function createTwillMaterial() {
-  const mat = new THREE.MeshPhysicalMaterial({
-    map: getDarkTwillAlbedo(),
-    normalMap: getDarkTwillNormal(),
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    roughnessMap: getDarkTwillRoughness(),
-    roughness: 0.86,
-    metalness: 0,
-    sheen: 0.4,
-    sheenRoughness: 0.5,
-    envMapIntensity: 0.8,
-    side: THREE.DoubleSide,
-  })
-  mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_maps>',
-      `vec2 twillFw = fwidth(vNormalMapUv) * 32.0;
-float twillFade = 1.0 - smoothstep(0.22, 0.6, max(twillFw.x, twillFw.y));
-${THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * twillFade;')}`,
-    )
-  }
-  mat.customProgramCacheKey = () => 'ever-twill-v1'
-  return mat
 }

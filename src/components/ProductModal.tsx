@@ -9,7 +9,6 @@ import { fabricOf } from '../lib/fabrics'
 import { foldedPhoto } from '../lib/photos'
 import { closeProduct, productModal, useOpenProduct } from '../lib/productModal'
 import { money, productBySlug } from '../lib/products'
-import { stageStore } from '../lib/scenes'
 import { useDialog } from '../lib/useDialog'
 import { still } from '../lib/still'
 
@@ -92,7 +91,6 @@ function ProductPage({ slug }: { slug: string }) {
       origin.current = chosen.from
       setColourIndex(chosen.colour % product.colours.length)
       setSize(product.sizes.includes(chosen.size) ? chosen.size : product.sizes[0])
-      stageStore.set({ selected: slug, color: chosen.colour })
       // it leaves the wall; opacity, so the button can still take focus back
       if (origin.current) origin.current.style.opacity = '0'
     } else {
@@ -130,7 +128,6 @@ function ProductPage({ slug }: { slug: string }) {
 
   const pickColour = (i: number) => {
     setColourIndex(i)
-    stageStore.set({ color: i })
     // the card on the wall changes too, so the photograph that returns is the one that left
     productModal.set({ colour: i })
   }

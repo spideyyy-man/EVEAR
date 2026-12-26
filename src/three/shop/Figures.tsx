@@ -4,7 +4,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { fabricOf } from '../../lib/fabrics'
 import figures from '../../lib/figures.json' with { type: 'json' }
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
-import { still } from '../air'
+import { still } from '../../lib/still'
 import { createFabricMaterial, setFabric } from '../fabricMaterial'
 import { Worn, type Outfit } from './Garments'
 import { setProbe, tracedLight, type Probe } from './light'

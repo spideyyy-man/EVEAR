@@ -2,7 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { along, canStand, pace, plotWalk, route, type Spot, type Walk } from '../../lib/walk'
-import { still } from '../air'
+import { still } from '../../lib/still'
 
 export type Goal = {
   to: Spot

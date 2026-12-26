@@ -1,12 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { glyphGeometry } from '../lib/glyphs'
-import { fabricOf, type Fabric } from '../lib/fabrics'
 import { SLEEVE_START, sleeveWeight } from '../lib/fit'
-import { still } from './air'
-import { createFabricMaterial, setFabric } from './fabricMaterial'
 import type { Silhouette } from '../lib/products'
 import teeUrl from '../assets/tee.glb?url'
 
@@ -21,13 +16,6 @@ import teeUrl from '../assets/tee.glb?url'
 export const TARGET_WIDTH = 1.02
 export const TARGET_HEIGHT = 1.46
 export const TARGET_DEPTH = 0.5
-
-export const COTTON_MATERIAL_CONFIG = {
-  sheenRoughness: 0.64,
-  envMapIntensity: 0.78,
-  normalScaleX: 1.12,
-  normalScaleY: 1.12,
-} as const
 
 const _probeColor = new THREE.Color()
 export function computeEmblemColor(colour: string): string {
@@ -212,11 +200,18 @@ export function shapeTo(base: THREE.BufferGeometry, s: Silhouette) {
 }
 
 let markCache: THREE.BufferGeometry | null = null
-export function getChestMarkGeometry(): THREE.BufferGeometry {
-  if (!markCache) {
-    markCache = glyphGeometry('E', 0.006)
-    markCache.scale(0.066, 0.066, 0.066)
-  }
+/** The E on the chest, drawn in a 1 em box. */
+function chestMark() {
+  if (markCache) return markCache
+  const outline = [[0, 0], [0.58, 0], [0.58, 0.17], [0.17, 0.17], [0.17, 0.43], [0.5, 0.43], [0.5, 0.6], [0.17, 0.6], [0.17, 0.83], [0.58, 0.83], [0.58, 1], [0, 1]]
+  markCache = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), {
+    depth: 0.006,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 1,
+    curveSegments: 1,
+  })
+  markCache.translate(-0.29, 0, 0).scale(0.066, 0.066, 0.066)
   return markCache
 }
 
@@ -229,15 +224,11 @@ export type NormalizedShirtGeometry = {
   markGeometry: THREE.BufferGeometry
 }
 
-/**
- * Shared normalized tee.glb loader so Scene 05 (ShapeScene) and Scene 06 / Showroom
- * use the exact same geometry, scale, textures, and chest E mark placement.
- */
+/** The shared shirt mesh, shaped to one garment's proportion. */
 export function useNormalizedShirtGeometry(
   silhouette: Silhouette = DEFAULT_SILHOUETTE,
 ): NormalizedShirtGeometry | null {
   const tee = useTee()
-  const markGeometry = useMemo(getChestMarkGeometry, [])
 
   return useMemo(() => {
     if (!tee) return null
@@ -253,222 +244,7 @@ export function useNormalizedShirtGeometry(
       normalMap: tee.normalMap,
       roughnessMap: tee.roughnessMap,
       chest: { position: p, quaternion: tee.chest.quaternion },
-      markGeometry,
+      markGeometry: chestMark(),
     }
-  }, [tee, silhouette, markGeometry])
-}
-
-/* ------------------------------------------------------------------ */
-/*  Shirt                                                              */
-/* ------------------------------------------------------------------ */
-
-export type ShirtProps = {
-  colour: string
-  /** the garment's own proportion; the shared mesh is shaped to it */
-  silhouette?: Silhouette
-  /** the product's cloth: weave, roughness and sheen */
-  fabric?: Fabric
-  sheen?: string
-  mark?: boolean
-  sway?: number
-  position?: [number, number, number]
-  rotation?: [number, number, number]
-  scale?: number
-  onPointerOver?: (e: { stopPropagation: () => void }) => void
-  onPointerOut?: (e: { stopPropagation: () => void }) => void
-  onClick?: (e: { stopPropagation: () => void }) => void
-  ghost?: number
-  /** 0..1, a soft champagne response used by the showroom for hover and focus. */
-  highlight?: number
-}
-
-const PLAIN = fabricOf('the-quiet-one')
-
-export function Shirt({
-  colour,
-  silhouette = DEFAULT_SILHOUETTE,
-  fabric = PLAIN,
-  sheen,
-  mark = true,
-  sway = 0.4,
-  position = [0, 0, 0],
-  rotation = [0, 0, 0],
-  scale = 1,
-  onPointerOver,
-  onPointerOut,
-  onClick,
-  ghost = 1,
-  highlight = 0,
-}: ShirtProps) {
-  const normalized = useNormalizedShirtGeometry(silhouette)
-  const geometry = normalized?.geometry ?? null
-  const chest = normalized?.chest ?? null
-  const markGeo = useMemo(getChestMarkGeometry, [])
-  const group = useRef<THREE.Group>(null)
-  const hoverLight = useRef<THREE.PointLight>(null)
-  const hoverProgress = useRef(0)
-  const glow = useRef(0)
-
-  const material = useMemo(
-    () =>
-      createFabricMaterial({
-        envMapIntensity: COTTON_MATERIAL_CONFIG.envMapIntensity,
-        sheenRoughness: COTTON_MATERIAL_CONFIG.sheenRoughness,
-        normalScale: new THREE.Vector2(
-          COTTON_MATERIAL_CONFIG.normalScaleX,
-          COTTON_MATERIAL_CONFIG.normalScaleY,
-        ),
-        side: THREE.DoubleSide,
-        shadowSide: THREE.FrontSide,
-        transparent: ghost < 1,
-        opacity: ghost,
-        depthWrite: ghost >= 1,
-      }),
-    // Created once per Shirt mount; reactive props updated in dedicated effects below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
-
-  useEffect(() => {
-    const wantTransparent = ghost < 1
-    const transparentChanged = material.transparent !== wantTransparent
-    setFabric(material, fabric, colour, sheen)
-    material.opacity = ghost
-    material.transparent = wantTransparent
-    material.depthWrite = !wantTransparent
-    if (transparentChanged) {
-      material.needsUpdate = true
-    }
-  }, [material, fabric, colour, sheen, ghost])
-
-  useEffect(() => {
-    if (!normalized) return
-    material.map = normalized.map
-    material.normalMap = normalized.normalMap
-    material.normalScale.set(
-      COTTON_MATERIAL_CONFIG.normalScaleX,
-      COTTON_MATERIAL_CONFIG.normalScaleY,
-    )
-    material.roughnessMap = normalized.roughnessMap
-    material.needsUpdate = true
-  }, [material, normalized])
-
-  const markMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: computeEmblemColor(colour),
-        roughness: 0.36,
-        metalness: 0.25,
-        envMapIntensity: 0.85,
-        transparent: false,
-        depthWrite: true,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  )
-
-  useEffect(() => {
-    markMat.color.set(computeEmblemColor(colour))
-  }, [markMat, colour])
-
-  useEffect(() => {
-    return () => {
-      material.dispose()
-      markMat.dispose()
-    }
-  }, [material, markMat])
-
-  useFrame((state, delta) => {
-    if (!group.current) return
-    const t = state.clock.elapsedTime
-
-    // Hover: scale 1.000 -> 1.025 over exact 220ms ease-out and subtle +6% local light boost.
-    // No bloom, no emissive halo: the cloth stays matte cotton.
-    const step = Math.min(delta, 0.05) / 0.22
-    if (highlight > hoverProgress.current) {
-      hoverProgress.current = Math.min(highlight, hoverProgress.current + step)
-    } else if (highlight < hoverProgress.current) {
-      hoverProgress.current = Math.max(highlight, hoverProgress.current - step)
-    }
-    const easedGlow = 1 - Math.pow(1 - hoverProgress.current, 3)
-    glow.current = easedGlow
-    group.current.scale.setScalar(scale * (1 + 0.025 * easedGlow))
-    if (hoverLight.current) hoverLight.current.intensity = easedGlow * 0.1
-
-    if (sway > 0 && !still()) {
-      group.current.rotation.z = Math.sin(t * 0.5) * 0.012 * sway
-      group.current.rotation.y = Math.sin(t * 0.32) * 0.03 * sway
-      group.current.position.y = position[1] + Math.sin(t * 0.6) * 0.012 * sway
-    } else {
-      group.current.rotation.z = 0
-      group.current.rotation.y = 0
-      group.current.position.y = position[1]
-    }
-  })
-
-  return (
-    <group ref={group} position={position} rotation={rotation} scale={scale}>
-      <pointLight
-        ref={hoverLight}
-        position={[0, 0.9, 0.7]}
-        intensity={0}
-        distance={3.2}
-        decay={2}
-        color="#f2efe8"
-      />
-      <group onPointerOver={onPointerOver} onPointerOut={onPointerOut} onClick={onClick}>
-        {geometry && (
-          <>
-            {/* shadowSide=FrontSide & receiveShadow=false avoids shadow-map banding on folds */}
-            <mesh geometry={geometry} material={material} castShadow receiveShadow={false} />
-            {mark && chest && (
-              <mesh
-                geometry={markGeo}
-                material={markMat}
-                position={chest.position}
-                quaternion={chest.quaternion}
-              />
-            )}
-          </>
-        )}
-      </group>
-    </group>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/*  Mannequin — graphite form under the garment                        */
-/* ------------------------------------------------------------------ */
-
-export function Mannequin({
-  position = [0, 0, 0],
-  scale = 1,
-  tone = '#282722',
-}: {
-  position?: [number, number, number]
-  scale?: number
-  tone?: string
-}) {
-  const mat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: tone, roughness: 0.62, metalness: 0.18 }),
-    [tone],
-  )
-  useEffect(() => {
-    return () => {
-      mat.dispose()
-    }
-  }, [mat])
-  return (
-    <group position={position} scale={scale}>
-      {/* neck */}
-      <mesh position={[0, 1.37, -0.01]} material={mat}>
-        <cylinderGeometry args={[0.072, 0.085, 0.14, 20]} />
-      </mesh>
-
-      {/* bust form, hidden under the garment */}
-      <mesh position={[0, 0.52, 0]} scale={[0.33, 0.62, 0.15]} material={mat}>
-        <sphereGeometry args={[1, 24, 20]} />
-      </mesh>
-    </group>
-  )
+  }, [tee, silhouette])
 }
