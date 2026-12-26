@@ -1,68 +1,18 @@
-thread 0,7,1 1600 40
-thread 8,15,1 1600 40
-thread 16,23,1 1600 40
-thread 24,31,1 1600 40
-thread 32,39,1 1600 40
-thread 40,47,1 1600 40
-thread 48,55,1 1600 40
-thread 56,63,1 1600 40
-thread 64,71,1 1600 40
-thread 72,79,1 1600 40
-thread 80,87,1 1600 40
-thread 88,95,1 1600 40
-sew 96,103,1 1600 40
-sew 104,111,1 1600 40
-sew 112,119,1 1600 40
-sew 120,127,1 1600 40
-sew 128,135,1 1600 40
-sew 136,143,1 1600 40
-sew 144,151,1 1600 40
-sew 152,159,1 1600 40
-sew 160,167,1 1600 40
-sew 168,175,1 1600 40
-sew 176,183,1 1600 40
-sew 184,191,1 1600 40
-pull 180,185,1 1600 40
-pull 186,191,1 1600 40
-pull 192,197,1 1600 40
-pull 198,203,1 1600 40
-pull 204,209,1 1600 40
-pull 210,215,1 1600 40
-pull 216,221,1 1600 40
-pull 222,227,1 1600 40
-pull 228,233,1 1600 40
-pull 234,239,1 1600 40
-thread 0,7,1 720 40 tall
-thread 8,15,1 720 40 tall
-thread 16,23,1 720 40 tall
-thread 24,31,1 720 40 tall
-thread 32,39,1 720 40 tall
-thread 40,47,1 720 40 tall
-thread 48,55,1 720 40 tall
-thread 56,63,1 720 40 tall
-thread 64,71,1 720 40 tall
-thread 72,79,1 720 40 tall
-thread 80,87,1 720 40 tall
-thread 88,95,1 720 40 tall
-sew 96,103,1 720 40 tall
-sew 104,111,1 720 40 tall
-sew 112,119,1 720 40 tall
-sew 120,127,1 720 40 tall
-sew 128,135,1 720 40 tall
-sew 136,143,1 720 40 tall
-sew 144,151,1 720 40 tall
-sew 152,159,1 720 40 tall
-sew 160,167,1 720 40 tall
-sew 168,175,1 720 40 tall
-sew 176,183,1 720 40 tall
-sew 184,191,1 720 40 tall
-pull 180,185,1 720 40 tall
-pull 186,191,1 720 40 tall
-pull 192,197,1 720 40 tall
-pull 198,203,1 720 40 tall
-pull 204,209,1 720 40 tall
-pull 210,215,1 720 40 tall
-pull 216,221,1 720 40 tall
-pull 222,227,1 720 40 tall
-pull 228,233,1 720 40 tall
-pull 234,239,1 720 40 tall
+photo the-quiet-one 1280 48
+photo paper-thread 1280 48
+photo the-negative-space 1280 48
+photo second-skin 1280 48
+photo field-study 1280 48
+photo the-symbol 1280 48
+photo first-light 1280 48
+photo plain-word 1280 48
+photo undertone 1280 48
+photo low-voice 1280 48
+photo open-letter 1280 48
+photo margin 1280 48
+photo long-line 1280 48
+photo second-draft 1280 48
+photo half-measure 1280 48
+photo carry 1280 48
+photo loose-end 1280 48
+photo quiet-crown 1280 48

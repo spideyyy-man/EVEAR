@@ -172,6 +172,11 @@ def load(IN, slug):
     names = list(info['names'])
     F = R[T]; ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])
     if IN.replace('\\', '/').rstrip('/').endswith('/f'): V = clear(V, F[ok], panel, names)
+    # hems run even: the cut edge is relaxed along itself
+    es, ec = np.unique(np.sort(np.r_[F[ok][:, :2], F[ok][:, 1:], F[ok][:, [2, 0]]], 1), axis=0, return_counts=True); rim = es[ec == 1]; on = np.bincount(rim.ravel(), minlength=n) == 2
+    for _ in range(8): t = np.zeros_like(V); np.add.at(t, rim[:, 0], V[rim[:, 1]]); np.add.at(t, rim[:, 1], V[rim[:, 0]]); V[on] = .5 * V[on] + .25 * t[on]
+    if slug == 'half-measure' and IN.replace('\\', '/').rstrip('/').endswith('/f'):  # the crotch corner is tucked under
+        xl = np.where(V[:, 1] < -.11, -.262, -.262 + (V[:, 1] + .11) * .75); w = V[:, 0] < xl; V[w, 0] = xl[w] + .6 * (xl[w] - V[w, 0]); V[w, 2] = np.minimum(V[w, 2], .02)
     def dist(ids):
         d = np.full(n, 9.)
         ids = np.array(sorted(set(ids)), int)

@@ -51,6 +51,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/blender" "$RUNNER_TEMP/w"
           tar -xf blender.tar.xz -C "$RUNNER_TEMP/blender" --strip-components=1 && rm blender.tar.xz
           gh release download render-inputs --pattern inputs.tar.gz --output - | tar -xz -C "$RUNNER_TEMP/w"
+          gh release download render-inputs --pattern patch.tar.gz --output - | tar -xz -C "$RUNNER_TEMP/w"
           sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libgl1 libegl1 > /dev/null
       - name: Render
         env:

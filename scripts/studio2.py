@@ -43,7 +43,7 @@ def mark(slug, tree, V):
     x, z, size = (.092, -.165, .017) if MODE == 'hung' else (.078, -.155, .017)
     if slug == 'carry': x, z, size = (0, -.20 if MODE == 'hung' else -.15, .045)
     if slug == 'quiet-crown': x, z, size = 0, .036, .014
-    c = bpy.data.curves.new('mark', 'FONT'); c.body = p['symbol']; c.size = size * 1.4; c.align_x = c.align_y = 'CENTER'; c.extrude = .00025; c.resolution_u = 3
+    c = bpy.data.curves.new('mark', 'FONT'); c.body = p['symbol']; c.size = size * 1.4; c.align_x = c.align_y = 'CENTER'; c.extrude = .00008; c.resolution_u = 3
     o = bpy.data.objects.new('mark', c); sc.collection.objects.link(o)
     ray = ((x, -1, z), (0, 1, 0)) if MODE == 'hung' else ((x, z, 1), (0, 0, -1))
     hit, nrm, *_ = tree.ray_cast(Vector(ray[0]), Vector(ray[1]))
@@ -51,8 +51,12 @@ def mark(slug, tree, V):
     if nrm.dot(Vector(ray[1])) > 0: nrm = -nrm
     up = Vector((0, 0, 1)) if MODE == 'hung' else Vector((0, 1, 0)); right = up.cross(nrm).normalized(); up = nrm.cross(right)
     from mathutils import Matrix
-    M = Matrix((right, up, nrm)).transposed().to_4x4(); M.translation = hit + nrm * .0016; o.matrix_world = M
-    m = plain('mark', (0, 0, 0), .7); c.materials.append(m); return m
+    M = Matrix((right, up, nrm)).transposed().to_4x4(); M.translation = hit; me = bpy.data.meshes.new_from_object(o); bpy.data.objects.remove(o); o = bpy.data.objects.new('mark', me); sc.collection.objects.link(o)
+    # printed: every corner of the letter lies on the cloth itself
+    top = .225 * {'fleece': .0042, 'wool': .0036, 'canvas': .0022}.get(CLOTH[slug][0], .0017) + .0003
+    for v in me.vertices:
+        q = M @ Vector((v.co.x, v.co.y, 0)); h, *_ = tree.ray_cast(q + nrm * .03, -nrm); v.co = (h if h is not None else q) + nrm * (top + max(0, v.co.z))
+    m = plain('mark', (0, 0, 0), .7); me.materials.clear(); me.materials.append(m); return m
 
 
 def stage(slug, info, V):
