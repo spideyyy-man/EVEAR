@@ -1,0 +1,18 @@
+#!/bin/bash
+# run.sh kind argument : one render job. Inputs are in $W, results are left in results/
+set -eo pipefail
+export W="$RUNNER_TEMP/w" SHOP="$RUNNER_TEMP/w/shop" OAK="$RUNNER_TEMP/w/shop/oak.jpg" EV=.45 PYTHONUNBUFFERED=1
+B() { "$RUNNER_TEMP/blender/blender" -b --factory-startup --python-exit-code 1 -P "$@" 2>&1 | grep -v "DeprecationWarning\|use_nodes" | tail -n 60; }
+mkdir -p results "$W/out" "$W/store/out"; cp scripts/shoot.py "$W/store/"; cp scripts/cloth.py scripts/studio2.py "$W/sew/"; cp scripts/thread.py scripts/filmsew.py "$W/film/" 2>/dev/null || { mkdir -p "$W/film"; cp scripts/thread.py scripts/filmsew.py "$W/film/"; }
+size=${3:-1600}; spp=${4:-24}
+case $1 in
+  shop) B "$W/store/shoot.py" -- "$W" "$2"; mv "$W"/store/out/* results/ ;;
+  photo) mkdir -p "$W/hung" "$W/folded"
+    B "$W/sew/studio2.py" -- hung "$W/sew/h" "$W/hung" "$W/sew/products.json" ${4:-48} ${3:-960} $2:0 $2:1 $2:2
+    B "$W/sew/studio2.py" -- fold "$W/sew/f" "$W/folded" "$W/sew/products.json" ${4:-48} 640 $2:0 $2:1 $2:2
+    mv "$W/hung" "$W/folded" results/ ;;
+  thread) B "$W/film/thread.py" -- "$W/out" ${2//,/ } $spp $size; mv "$W"/out/* results/ ;;
+  sew) B "$W/film/filmsew.py" -- "$W/sew" "$SHOP/plaster.jpg" "$W/out" ${2//,/ } $spp $size; mv "$W"/out/* results/ ;;
+  pull) B "$W/store/shoot.py" -- "$W" "film:$2,$size,$spp"; mv "$W"/film/shop/* results/ ;;
+esac
+[ -n "$(ls -A results)" ]; find results -type f | head -20

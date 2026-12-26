@@ -1,0 +1,64 @@
+name: Render
+on:
+  push:
+    branches: [render]
+permissions:
+  contents: read
+env:
+  BLENDER: blender-5.3.0-linux-x64
+  SUM: dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      jobs: ${{ steps.jobs.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: jobs
+        run: echo "jobs=$(jq -Rnc '[inputs | select(length > 0 and (startswith("#") | not)) | split(" ") | {id:(.[0:2] | join("-") | gsub("[^A-Za-z0-9-]"; "_")), args:join(" ")}]' jobs.txt)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: blender.tar.xz
+          key: ${{ env.BLENDER }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 -o blender.tar.xz "https://download.blender.org/release/Blender5.3/$BLENDER.tar.xz"
+          echo "$SUM  blender.tar.xz" | sha256sum -c
+  render:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: ${{ fromJSON(needs.list.outputs.jobs) }}
+    name: ${{ matrix.job.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: blender.tar.xz
+          key: ${{ env.BLENDER }}
+          fail-on-cache-miss: true
+      - name: Set up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$SUM  blender.tar.xz" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/blender" "$RUNNER_TEMP/w"
+          tar -xf blender.tar.xz -C "$RUNNER_TEMP/blender" --strip-components=1 && rm blender.tar.xz
+          gh release download render-inputs --pattern inputs.tar.gz --output - | tar -xz -C "$RUNNER_TEMP/w"
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 libgl1 libegl1 > /dev/null
+      - name: Render
+        env:
+          ARGS: ${{ matrix.job.args }}
+        run: bash run.sh $ARGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.job.id }}
+          path: results
+          retention-days: 3
+          if-no-files-found: error
