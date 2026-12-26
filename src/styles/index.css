@@ -141,6 +141,274 @@
   }
 }
 
+/* film */
+.film-thread {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  height: 3px;
+  pointer-events: none;
+}
+.film-thread > span {
+  flex: 1;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.film-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  /* outlives the reduced-motion reset: a short fade is the only motion left there */
+  transition: opacity 260ms linear !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .film-words {
+    transition: opacity 200ms linear !important;
+  }
+}
+.film-still[data-on] {
+  opacity: 1;
+}
+
+/* the part of the screen that is always in view, while the picture runs under a phone's bars */
+.film-copy {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  margin: 0 clamp(24px, 4.44vw, 64px);
+}
+.film-words {
+  --shown: 0;
+  position: absolute;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(28px, 6svh, 64px) 0;
+  color: #f3efe6;
+}
+.film-words[data-tone='ink'],
+html[data-tone='ink'] .nav:not([data-solid]) {
+  --shade: 243 239 230;
+  color: #111318;
+}
+/* shade only behind the words, and only while they stand there */
+.film-words::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -80% -36vw;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--shade, 13 15 20)),
+    rgb(var(--shade, 13 15 20) / 0.86) 30%,
+    rgb(var(--shade, 13 15 20) / 0.45) 60%,
+    rgb(var(--shade, 13 15 20) / 0.12) 84%,
+    transparent
+  );
+  opacity: calc(var(--shown) * var(--need));
+}
+.film-name,
+.film-title,
+.film-line {
+  overflow: hidden;
+}
+.film-name {
+  font-family: var(--font-display);
+  font-size: min(27vw, 46svh);
+  font-weight: 500;
+  line-height: 0.76;
+  letter-spacing: -0.045em;
+  margin-left: -0.03em;
+  padding: 0.04em 0.05em 0.03em 0;
+}
+@media (max-aspect-ratio: 3/4) {
+  .film-name {
+    font-size: 37vw;
+  }
+}
+.film-title {
+  font-family: var(--font-display);
+  font-size: clamp(52px, 8vw, 132px);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  padding-bottom: 0.12em;
+}
+.film-line {
+  margin-top: clamp(14px, 2svh, 24px);
+  font-size: clamp(16px, 1.32vw, 21px);
+  line-height: 1.4;
+}
+.film-words [data-line] {
+  display: block;
+  will-change: transform;
+}
+/* the header: type alone over pictures, an ink bar let down where the page needs one */
+.nav-bar,
+.nav-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.nav-bar {
+  background: #0d0f14;
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 420ms var(--ease-camera);
+}
+.nav[data-solid] .nav-bar {
+  transform: none;
+}
+/* only as deep as the picture behind the type needs: pack.py measures every frame */
+.nav-veil {
+  bottom: -64px;
+  background: linear-gradient(
+    rgb(var(--shade, 13 15 20)) 36%,
+    rgb(var(--shade, 13 15 20) / 0.55) 62%,
+    rgb(var(--shade, 13 15 20) / 0.14) 84%,
+    transparent
+  );
+  opacity: var(--need, 0);
+  transition: opacity 240ms linear;
+}
+
+.nav {
+  transition: color 240ms linear;
+}
+.nav-item {
+  position: relative;
+}
+.nav-item::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 8px;
+  height: 2px;
+  background: var(--dye, #c9ad82);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform 420ms var(--ease-camera);
+}
+.nav-item[aria-current]::after,
+.nav-item:hover::after {
+  transform: none;
+  transform-origin: left;
+}
+
+.nav-toggle {
+  overflow: hidden;
+  align-items: center;
+}
+.nav-toggle > [aria-hidden] {
+  grid-area: 1 / 1;
+  text-align: right;
+  transition: transform 420ms var(--ease-camera);
+}
+.nav-toggle > :last-child {
+  transform: translateY(200%);
+}
+.nav[data-menu] .nav-toggle > :last-child {
+  transform: none;
+}
+.nav[data-menu] .nav-toggle > :nth-child(2) {
+  transform: translateY(-200%);
+}
+
+/* The cloth falls, its hem sags on the way and pulls straight, and the names swing down after it.
+   Closing runs the same way back, faster, from wherever it had got to. */
+.nav-drop {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: calc(100dvh - 100%);
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s 460ms;
+}
+.nav[data-menu] .nav-drop {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.nav-shade {
+  position: absolute;
+  inset: 0;
+  background: #0d0f14;
+  opacity: 0;
+  transition: opacity 380ms linear;
+}
+.nav[data-menu] .nav-shade {
+  opacity: 0.55;
+}
+.nav-cloth {
+  position: relative;
+  padding: 20px 24px 28px;
+  background: #f3efe6;
+  color: #111318;
+  transform: translateY(calc(-100% - 60px));
+  transition: transform 440ms cubic-bezier(0.5, 0, 0.75, 0.3);
+}
+.nav[data-menu] .nav-cloth {
+  transform: none;
+  transition: transform 640ms var(--ease-camera);
+}
+/* the sagging hem */
+.nav-cloth::before {
+  content: '';
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto;
+  height: 56px;
+  background: inherit;
+  clip-path: ellipse(54% 100% at 50% 0);
+  transform-origin: top;
+  transition: transform 300ms ease-out;
+}
+.nav[data-menu] .nav-cloth::before {
+  transform: scaleY(0);
+  transition: transform 760ms cubic-bezier(0.34, 1.35, 0.5, 1) 160ms;
+}
+/* its stitching */
+.nav-cloth::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 10px;
+  border-top: 1px dashed #8e734e;
+}
+.nav-cloth > button {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 44px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.nav-cloth > button > span {
+  display: inline-block;
+  transform: translateY(-105%);
+  transition: transform 260ms cubic-bezier(0.5, 0, 0.75, 0.3) calc(var(--i) * 25ms);
+}
+.nav[data-menu] .nav-cloth > button > span {
+  transform: none;
+  transition: transform 620ms var(--ease-camera) calc(100ms + (3 - var(--i)) * 55ms);
+}
+.nav-cloth > [aria-current] > span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+.nav-cloth > button:focus-visible {
+  outline: 2px solid #111318;
+  outline-offset: -2px;
+}
+/* end film */
+
 @layer components {
   /* ---------- Typography scale (exact px targets at 1440px) ---------- */
   .display {
@@ -556,6 +824,64 @@ html.lenis body {
   transform: scaleX(1);
 }
 
+/* store */
+/* the store and the product page are paper, so ink takes the place of ivory */
+.on-paper {
+  color-scheme: light;
+  --pick: #111318;
+}
+.on-paper > div {
+  scrollbar-color: rgb(17 19 24 / 0.35) #f3efe6;
+}
+/* the filter sits right under the solid page header, clear of its shade */
+.nav[data-solid] .nav-veil {
+  opacity: 0;
+}
+.on-paper :focus-visible {
+  outline: 2px solid #111318;
+  outline-offset: 3px;
+}
+.on-paper .btn-primary {
+  background: #111318;
+  border-color: #111318;
+  color: #f3efe6;
+}
+.on-paper .btn-primary:hover {
+  background: #3a2f1d;
+  border-color: #3a2f1d;
+}
+/* cloth cut with pinking shears */
+.pinked {
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 10px 100%;
+}
+/* a slip torn from a roll, top and bottom */
+.torn {
+  mask:
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) 50% 0 / 9px 51% repeat-x,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 9px 51% repeat-x;
+}
+.dye-in {
+  animation: dye-in 640ms var(--ease-camera) both;
+}
+.lay-in {
+  animation: lay-in 480ms var(--ease-camera) both;
+}
+@keyframes dye-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0% 0);
+  }
+}
+@keyframes lay-in {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+/* end store */
+
 /* Walk-in shop: the room fades up like eyes adjusting, the card follows the visitor's stop. */
 .shop-in {
   animation: shop-in 1400ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -574,3 +900,528 @@ html.lenis body {
     margin-top: 14px;
   }
 }
+
+/* bag */
+.bag {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  outline: none;
+  perspective: 1500px;
+  background: rgba(7, 8, 11, 0.86);
+  color: #111318;
+  --paper: #f3efe6;
+  --till: 372px;
+}
+.bag :focus-visible {
+  outline: 2px solid #111318;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--paper);
+}
+.bag-top {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+.bag-scroll {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: #7a644d;
+  scrollbar-color: rgba(17, 19, 24, 0.55) #7a644d;
+}
+.bag-counter {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--till);
+  column-gap: 24px;
+  min-height: 100%;
+  /* a piece in the air must not lengthen the page */
+  overflow: clip;
+  padding: 0 48px 0 40px;
+  background: #8d765d;
+}
+.bag-oak {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: contrast(1.12) saturate(1.12) brightness(1.06);
+}
+/* one window, high on the left: it stays with the camera while the counter scrolls */
+.bag-light {
+  position: sticky;
+  top: 0;
+  grid-area: 1 / 1 / 2 / -1;
+  height: 100dvh;
+  margin: 0 -48px 0 -40px;
+  background:
+    radial-gradient(90% 110% at 12% 0%, rgba(255, 240, 214, 0.42), rgba(255, 240, 214, 0) 70%),
+    linear-gradient(118deg, rgba(20, 12, 6, 0) 38%, rgba(20, 12, 6, 0.5) 100%);
+  pointer-events: none;
+}
+.bag-title {
+  position: absolute;
+  z-index: 1;
+  top: 26px;
+  left: 40px;
+}
+.bag-title h2 {
+  font-size: 2.1rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.bag-close,
+.bag-ink {
+  min-height: 48px;
+  padding: 0 22px;
+  background: #111318;
+  color: var(--paper);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-out);
+}
+.bag-close:hover,
+.bag-ink:hover {
+  background: #33363f;
+}
+.bag-close {
+  position: sticky;
+  top: 16px;
+  z-index: 5;
+  grid-area: 1 / 2;
+  place-self: start end;
+  margin-top: 16px;
+}
+
+/* the pieces: a photo is 1.6 cells wide and its cloth fills two thirds of it, so neighbours just touch */
+.bag-pieces {
+  --g: 292px;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  place-content: center;
+  align-self: center;
+  padding: 104px 0 56px;
+}
+.bag-counter[data-n='1'] .bag-pieces {
+  --g: min(410px, 36vw);
+}
+.bag-counter[data-n='2'] .bag-pieces {
+  --g: min(370px, 28vw);
+}
+.bag-counter[data-n='4'] .bag-pieces {
+  --g: 270px;
+  max-width: 660px;
+  justify-self: center;
+}
+.bag-counter[data-n='many'] .bag-pieces {
+  --g: 260px;
+}
+.bag-piece {
+  position: relative;
+  flex: none;
+  top: calc(var(--y) * 38px);
+  left: calc(var(--x) * 30px);
+  width: var(--g);
+  height: calc(var(--g) * 1.2 + 34px);
+}
+.bag-cloth {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--g) * -0.2);
+  left: calc(var(--g) * -0.3);
+  width: calc(var(--g) * 1.6);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.bag-cloth > img {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.bag-shade {
+  filter: brightness(0) blur(9px);
+}
+/* until a piece is photographed: its cloth, folded in three */
+.bag-swatch {
+  position: absolute;
+  inset: 13% 18%;
+  border-radius: 5px 5px 9px 9px;
+  background-image:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0) 5%, rgba(255, 255, 255, 0.1) 22%, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, 0.18)),
+    linear-gradient(rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0) 46%, rgba(0, 0, 0, 0.3) 49.6%, rgba(255, 255, 255, 0.16) 50.4%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.2)),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 3px);
+}
+.bag-tag {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  width: 212px;
+  transform-origin: 16px 16px;
+  filter: drop-shadow(1px 1px 1px rgba(30, 18, 8, 0.4)) drop-shadow(5px 9px 9px rgba(30, 18, 8, 0.34));
+}
+.bag-string {
+  position: absolute;
+  z-index: 1;
+  top: -25px;
+  left: -45px;
+  width: 64px;
+  height: 44px;
+  overflow: visible;
+  fill: none;
+  stroke: #e6dcc6;
+  stroke-width: 1.3;
+  pointer-events: none;
+}
+.bag-card {
+  padding: 12px 12px 6px 34px;
+  background:
+    radial-gradient(circle at 16px 18px, transparent 3px, #a98d62 3.5px 6px, transparent 6.5px),
+    #efe7d6;
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%, 0 16px);
+}
+.bag-name {
+  font-size: 1.16rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.bag-spec {
+  display: flex;
+  gap: 10px;
+  margin-top: 3px;
+  font: 400 12px/1.4 var(--font-mono);
+  letter-spacing: -0.01em;
+  color: #3f3a33;
+}
+.bag-controls {
+  display: flex;
+  align-items: center;
+  margin: 2px 0 0 -24px;
+}
+.bag-controls > span {
+  min-width: 18px;
+  text-align: center;
+  font: 500 14px var(--font-mono);
+}
+.bag-controls button {
+  width: 44px;
+  height: 44px;
+  font: 400 19px/1 var(--font-mono);
+  cursor: pointer;
+}
+.bag-controls button:hover {
+  background: rgba(17, 19, 24, 0.09);
+}
+.bag-controls button[aria-disabled='true'] {
+  opacity: 0.35;
+  cursor: default;
+}
+.bag-controls :focus-visible {
+  outline-offset: -4px;
+  box-shadow: none;
+}
+.bag-controls .bag-remove {
+  width: auto;
+  margin-left: auto;
+  padding: 0 6px;
+  font: 400 12px var(--font-mono);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* the till */
+.bag-till {
+  position: sticky;
+  top: 80px;
+  grid-area: 1 / 2;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 80px);
+}
+.bag-printer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: 58px;
+  margin: 0 -12px;
+  padding: 0 24px 8px;
+  border-radius: 5px;
+  background: #1b1d22;
+  color: var(--paper);
+  /* the lit top edge, then the slot the paper leaves by */
+  box-shadow:
+    inset 0 1px 0 #4a4d55,
+    inset 0 -7px 0 #0b0c0f,
+    inset 0 -8px 0 #3a3c43,
+    0 2px 2px rgba(30, 18, 8, 0.4),
+    0 12px 18px rgba(30, 18, 8, 0.38);
+}
+.bag-sum {
+  font: 500 17px var(--font-mono);
+}
+.bag-show {
+  display: none;
+}
+/* the paper shows below the slot only; the open sides leave room for its shadow */
+.bag-paper {
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  margin-top: -3px;
+  clip-path: inset(0 -100vw -100vh);
+  filter: drop-shadow(1px 2px 1px rgba(30, 18, 8, 0.32)) drop-shadow(9px 16px 13px rgba(30, 18, 8, 0.36));
+}
+.bag-stub {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12px;
+  background: var(--paper);
+}
+.bag-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  font: 400 13px/1.35 var(--font-mono);
+  letter-spacing: -0.02em;
+  color: #22242a;
+}
+/* a roll never lies quite flat */
+.bag-sheet::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(96, 76, 48, 0.13), rgba(96, 76, 48, 0) 16% 70%, rgba(96, 76, 48, 0.1));
+  pointer-events: none;
+}
+.bag-head,
+.bag-lines li,
+.bag-foot {
+  position: relative;
+  flex: none;
+  padding-inline: 24px;
+  background: var(--paper);
+  /* no light between the sections while the sheet is turned */
+  box-shadow: 0 1px 0 var(--paper);
+}
+.bag-head {
+  z-index: 1;
+  padding-block: 26px 14px;
+  text-align: center;
+}
+.bag-head::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 auto;
+  border-top: 1px dashed rgba(34, 36, 42, 0.4);
+}
+.bag-head .wordmark {
+  margin-right: -0.28em;
+  font-size: 1.05rem;
+}
+.bag-head p + p {
+  margin-top: 5px;
+}
+.bag-lines {
+  position: relative;
+}
+.bag-lines li {
+  padding-block: 5px;
+}
+.bag-lines small {
+  display: block;
+  padding-left: 2ch;
+  font-size: 12px;
+  color: #55514a;
+}
+.bag-row {
+  display: flex;
+  align-items: baseline;
+}
+.bag-row > :first-child {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+}
+.bag-row > :first-child::after {
+  content: '';
+  flex: 1;
+  margin: 0 5px;
+  border-bottom: 1.5px dotted rgba(34, 36, 42, 0.55);
+}
+.bag-strike {
+  position: absolute;
+  top: 14px;
+  right: 22px;
+  left: 22px;
+  height: 1.5px;
+  background: #22242a;
+  transform-origin: left;
+}
+.bag-foot {
+  z-index: 1;
+  padding-block: 12px 30px;
+}
+/* the free end curls up: a soft crease of shade, then light on the lifted edge */
+.bag-foot::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 54px;
+  background: linear-gradient(rgba(96, 76, 48, 0), rgba(96, 76, 48, 0.17) 62%, rgba(255, 255, 255, 0.5));
+  pointer-events: none;
+}
+.bag-foot dl {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(34, 36, 42, 0.5);
+}
+.bag-foot .bag-total {
+  margin-top: 8px;
+  font-size: 19px;
+  font-weight: 500;
+}
+.bag-foot .bag-total dt::after {
+  border: 0;
+}
+.bag-foot .bag-ink {
+  width: 100%;
+  margin: 12px 0 10px;
+}
+.bag-note {
+  text-align: center;
+  font-size: 12px;
+}
+.bag-total + .bag-note {
+  margin-top: 8px;
+}
+
+.bag-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 24px;
+  text-align: center;
+}
+.bag-empty p {
+  font-size: clamp(2rem, 4vw, 3.1rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+@media (min-width: 900px) and (min-height: 700px) {
+  .bag-paper {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 70px);
+  }
+  .bag-sheet[data-long] .bag-lines {
+    flex: 0 1 auto;
+    min-height: 84px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #a59c8a var(--paper);
+    background: var(--paper);
+  }
+}
+@media (max-height: 699px) {
+  .bag-till {
+    position: relative;
+    height: auto;
+    margin: 80px 0 48px;
+    top: 0;
+  }
+}
+@media (max-width: 1239px) and (min-width: 900px) {
+  .bag-counter {
+    --till: 340px;
+    padding-inline: 24px 32px;
+  }
+}
+
+/* phones and small tablets: pieces first, the till waits at the bottom edge, the receipt below it */
+@media (max-width: 899px) {
+  .bag-counter {
+    display: flex;
+    flex-direction: column;
+    padding: 0 20px 56px;
+  }
+  .bag-light {
+    flex: none;
+    margin: 0 -20px -100dvh;
+  }
+  .bag-title {
+    left: 20px;
+  }
+  .bag-close {
+    top: 14px;
+    flex: none;
+    align-self: flex-end;
+    margin: 14px -4px -62px;
+  }
+  .bag-counter[data-n] .bag-pieces {
+    --g: 146px;
+    align-self: stretch;
+    max-width: none;
+    padding: 102px 0 26px;
+  }
+  .bag-counter[data-n='1'] .bag-pieces {
+    --g: min(236px, 62vw);
+  }
+  .bag-counter:not([data-n='1']) .bag-piece {
+    width: 100%;
+    left: calc(var(--x) * 10px);
+    max-width: 400px;
+    height: 192px;
+  }
+  .bag-counter:not([data-n='1']) .bag-cloth {
+    left: calc(var(--g) * -0.3 + 4px);
+  }
+  .bag-counter:not([data-n='1']) .bag-tag {
+    right: -8px;
+    bottom: 22px;
+    width: 200px;
+  }
+  .bag-till {
+    display: contents;
+  }
+  .bag-printer {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -8px;
+    height: 66px;
+  }
+  /* on the left, where the pinned Close button never covers it */
+  .bag-show {
+    display: block;
+    order: -1;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid #6b6e77;
+    cursor: pointer;
+  }
+  .bag-show:focus-visible {
+    outline-color: var(--paper);
+    box-shadow: none;
+  }
+  .bag-paper {
+    width: 100%;
+    max-width: 372px;
+    align-self: center;
+  }
+}
+/* end bag */

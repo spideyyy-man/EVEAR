@@ -1,6 +1,6 @@
 # EVER
 
-A storefront for a six piece shirt collection. The page opens as a ten scene 3D scroll story (thread, weave, shirt, showroom), opens into a shop you can walk around, continues into a cloth library, and ends in a store with a bag and checkout.
+A storefront for an eighteen piece clothing collection. The page opens as a film that scrolling plays, from a single thread to a shirt on its hanger, backs out into a shop you can walk around, continues into a cloth library, and ends in a store with a bag and checkout.
 
 Vite 6, React 19, three.js through React Three Fiber, GSAP, Framer Motion, Lenis, Tailwind 4.
 
@@ -42,7 +42,7 @@ The content security policy allows only this origin. A new analytics, font or im
 api/              Stripe Checkout function
 public/           fonts, icons, sharing image, manifest
 src/App.tsx       page order, lazy loading, when the 3D stage pauses
-src/components/   story copy, walk-in shop, cloth library, store, bag, checkout
+src/components/   film, walk-in shop, cloth library, store, bag, checkout
 src/lib/          products, cart, order rules, cloth simulation, scroll state
 src/three/        3D stage and its ten scenes; `shop/` is the walk-in shop
 tests/            node:test files
@@ -53,9 +53,17 @@ Products and prices live in `src/lib/products.ts`.
 
 ## The walk-in shop
 
-`src/lib/shop-plan.json` holds the floor plan: walls, displays, standing spots and the fitting step. The camera, the click targets and the route around the furniture all read it. Its light is path traced in Blender: walls and floor carry light maps, and every garment, mannequin and object carries its light per vertex. Moving furniture means tracing it again; see `tools/shop`.
+`src/lib/shop-plan.json` holds the floor plan: walls, displays, standing spots and the fitting step. The camera, the click targets and the route around the furniture all read it.
 
-The browser adds reflections (`light.ts`) and the camera: focus, glow, film response and grain (`Lens.tsx`).
+The room is a set of path-traced photographs, one all round and one straight ahead from each of 14 standing spots (`src/assets/shop/stops`). `photographs.ts` throws them onto a simplified model of the room, so the view keeps true parallax as you walk. The 18 pieces on show and the figures are live meshes, so they can change colour and sway; the light on them was traced too (`src/assets/shop/fronts`, `people.bin`).
+
+## The film
+
+`src/assets/film` holds the frames for wide and tall screens. `tools/film/join.py` joins the rendered parts and `tools/film/pack.py` packs them; `src/lib/film.ts` reads them coarse to fine, so the first part of the download already plays end to end. The last frame matches the shop's first view.
+
+`tools/render` holds the Blender scripts behind the film, the shop and the photographs, and explains how to run them again.
+
+Product photographs are in `src/assets/photos`: hung (1280 x 1600) and folded (640 x 640, transparent), one per product and colour.
 
 The four mannequins come from Blender Studio's Human Base Meshes. The street, armchair, plants, vase, floor, plaster, oak and jersey come from Poly Haven.
 

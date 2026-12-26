@@ -315,7 +315,8 @@ export default function ClothLibrary() {
             aria-hidden
             shadows
             dpr={[1, 1.75]}
-            frameloop={visible && !modalOpen ? 'always' : 'never'}
+            // still behind a product page, but redrawn when the lost scrollbar resizes it: a resize wipes the canvas
+            frameloop={!visible ? 'never' : modalOpen ? 'demand' : 'always'}
             camera={{ position: [0, 0, 4.7], fov: FOV }}
             gl={{ alpha: true, antialias: true }}
             style={{ touchAction: 'pan-y' }}

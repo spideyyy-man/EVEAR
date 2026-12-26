@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Shirt } from '../three/Shirt'
 import { StudioEnv } from '../three/StudioEnv'
-import { still } from '../three/air'
+import { still } from '../lib/still'
 import type { Fabric } from '../lib/fabrics'
 import type { Silhouette } from '../lib/products'
 

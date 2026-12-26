@@ -5,52 +5,62 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
 import { canStand, nearest, type Spot } from '../../lib/walk'
 import { Figure, FIGURES } from './Figures'
-import { Display, type Outfit } from './Garments'
-import { EYE_OF_ROOM, setProbe, type Probe } from './light'
-import { beside, type ShopRoom } from './room'
+import { Shown, type Outfit } from './Garments'
+import type { Probe } from './light'
+import { Photographs } from './photographs'
+import { PIECES, type Place, type ShopRoom } from './room'
 import { Walker, type Goal, type Head } from './Walker'
 
 type Probes = { places: Probe[]; fitting: Probe }
 
-/** The shop photographs itself: once from the middle for its own reflections, and once where each garment is. */
-function useProbes(room: ShopRoom) {
+/** The room as photographed, and small pictures of it from each display for the cloth to reflect. */
+function usePhotographs(room: ShopRoom) {
   const gl = useThree((s) => s.gl)
-  const [probes, setProbes] = useState<Probes | null>(null)
+  const [made, setMade] = useState<{ photos: Photographs; probes: Probes } | null>(null)
   useEffect(() => {
+    let photos: Photographs
     let targets: THREE.WebGLRenderTarget[] = []
-    const shoot = () => {
-      const scene = new THREE.Scene()
-      const home = room.scene.parent
-      scene.add(room.scene)
-      const pmrem = new THREE.PMREMGenerator(gl)
+    let gone = false
+    const develop = async () => {
+      photos?.dispose()
       targets.forEach((t) => t.dispose())
       targets = []
-      const from = (position: THREE.Vector3, size: number): Probe => {
-        const t = pmrem.fromScene(scene, 0, 0.1, 60, { position, size })
-        targets.push(t)
-        return { map: t.texture, at: position }
+      const mine = (photos = new Photographs(gl, room.shell))
+      await Promise.all([mine.add(0, true), mine.add(1, true)])
+      if (gone || mine !== photos) return
+      const wear = (o: THREE.Object3D) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = mine.material
       }
-      const main = from(EYE_OF_ROOM, 512)
-      const places = plan.places.map((p) => {
-        const [x, z] = beside(p, 0, 0.75)
-        return from(new THREE.Vector3(x, 1.4, z), 128)
-      })
-      const fitting = from(new THREE.Vector3(plan.fitting.stand[0], 1.4, plan.fitting.z + 0.9), 128)
+      room.shell.traverse(wear)
+      const scene = new THREE.Scene()
+      const home = room.shell.parent
+      scene.add(room.shell)
+      const pmrem = new THREE.PMREMGenerator(gl)
+      const from = (x: number, z: number): Probe => {
+        const at = new THREE.Vector3(x, 1.4, z)
+        mine.update(at, null, 0)
+        const t = pmrem.fromScene(scene, 0, 0.1, 60, { position: at, size: 128 })
+        targets.push(t)
+        return { map: t.texture, at }
+      }
+      const places = plan.places.map((p) => from(...beside(p, 0.95)))
+      const fitting = from(plan.fitting.stand[0], plan.fitting.z + 0.9)
       pmrem.dispose()
-      home?.add(room.scene)
-      for (const m of room.glossy) setProbe(m, main)
-      setProbes({ places, fitting })
+      home?.add(room.shell)
+      setMade({ photos: mine, probes: { places, fitting } })
     }
-    shoot()
+    const again = () => void develop().catch((e) => console.error(e))
+    again()
     const canvas = gl.domElement
-    canvas.addEventListener('webglcontextrestored', shoot)
+    canvas.addEventListener('webglcontextrestored', again)
     return () => {
-      canvas.removeEventListener('webglcontextrestored', shoot)
-      for (const m of room.glossy) m.envMap = null
+      gone = true
+      canvas.removeEventListener('webglcontextrestored', again)
+      photos.dispose()
       targets.forEach((t) => t.dispose())
     }
   }, [gl, room])
-  return probes
+  return made
 }
 
 function Mirror() {
@@ -76,7 +86,7 @@ function Mirror() {
   return <primitive object={mirror} />
 }
 
-export type Target = { kind: 'place'; index: number } | { kind: 'figure'; index: number } | { kind: 'counter' } | { kind: 'floor'; to: Spot }
+export type Target = { kind: 'piece'; index: number } | { kind: 'figure'; index: number } | { kind: 'counter' } | { kind: 'floor'; to: Spot }
 
 export function ShopScene({
   room,
@@ -95,12 +105,12 @@ export function ShopScene({
   position: RefObject<Spot>
   turn: RefObject<number[]>
   outfits: Outfit[]
-  /** the piece each display holds up */
+  /** what each piece on show is set to */
   shown: Outfit[]
   onPick: (t: Target) => void
   onArrive: () => void
 }) {
-  const probes = useProbes(room)
+  const made = usePhotographs(room)
   const ring = useRef<THREE.Mesh>(null)
   const gl = useThree((s) => s.gl)
 
@@ -114,19 +124,22 @@ export function ShopScene({
   }
 
   const pointed = useRef<Spot | null>(null)
-  useFrame(() => {
+  useFrame(({ camera }, dt) => {
+    made?.photos.update(camera.position, goal.to, Math.min(dt, 0.1))
     const r = ring.current
     if (!r) return
     const p = pointed.current
     r.visible = p !== null && canStand(p)
-    if (p) r.position.set(p.x, 0.004, p.z)
+    if (p) r.position.set(p.x, 0.006, p.z)
   })
+  if (!made) return <Walker goal={goal} head={head} position={position} onArrive={onArrive} />
+  const { probes } = made
 
   return (
     <>
-      <primitive object={room.scene} />
+      <primitive object={room.shell} />
       <mesh
-        geometry={room.floor.geometry}
+        rotation={[-Math.PI / 2, 0, 0]}
         visible={false}
         onPointerMove={(e) => {
           if (e.pointerType === 'mouse') pointed.current = { x: e.point.x, z: e.point.z }
@@ -135,33 +148,27 @@ export function ShopScene({
         onClick={(e) => {
           if (e.delta <= 6) onPick({ kind: 'floor', to: nearest({ x: e.point.x, z: e.point.z }) })
         }}
-      />
+      >
+        <planeGeometry args={[plan.room.x * 2, plan.room.z * 2]} />
+      </mesh>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
         <ringGeometry args={[0.17, 0.185, 48]} />
         <meshBasicMaterial color="#fff6e6" transparent opacity={0.8} depthWrite={false} />
       </mesh>
 
-      {probes && (
-        <>
-          {plan.places.map((place, i) => {
-            const rail = place.kind === 'rail'
-            const [x, z] = beside(place, 0, 0.1)
-            const side = Math.abs(place.face) === 90
-            return (
-              <group key={place.slug}>
-                <Display place={place} outfit={shown[i]} probe={probes.places[i]} room={room} visitor={position} />
-                <mesh
-                  position={[x, 1.3, z]}
-                  visible={false}
-                  onClick={pick({ kind: 'place', index: i })}
-                  onPointerOver={hand(true)}
-                  onPointerOut={hand(false)}
-                >
-                  <boxGeometry args={rail ? (side ? [0.9, 1.5, 2.4] : [2.4, 1.5, 0.9]) : [0.9, 1.3, 0.6]} />
-                </mesh>
-              </group>
-            )
-          })}
+      {PIECES.map((piece, i) => {
+        const { kind, face } = plan.places[piece.place]
+        const size: [number, number, number] = kind === 'table' ? [0.5, 0.25, 0.4] : piece.slug === 'quiet-crown' ? [0.35, 0.35, 0.35] : [0.7, piece.slug === 'long-line' || piece.slug === 'second-draft' ? 1.15 : 0.9, 0.35]
+        const drop = kind === 'table' || piece.slug === 'quiet-crown' ? size[1] / 2 : piece.slug === 'carry' ? -0.2 : -size[1] / 2
+        return (
+          <group key={piece.slug} onClick={pick({ kind: 'piece', index: i })} onPointerOver={hand(true)} onPointerOut={hand(false)}>
+            <Shown piece={piece} colour={shown[i].colour} probe={probes.places[piece.place]} room={room} visitor={position} />
+            <mesh position={[piece.at[0], piece.y + drop, piece.at[1]]} rotation={[0, THREE.MathUtils.degToRad(face), 0]} visible={false}>
+              <boxGeometry args={size} />
+            </mesh>
+          </group>
+        )
+      })}
           {FIGURES.map((_, i) => (
             <group key={i} onPointerOver={hand(true)} onPointerOut={hand(false)}>
               <Figure
@@ -183,10 +190,14 @@ export function ShopScene({
           >
             <boxGeometry args={[2.2, 1.2, 0.8]} />
           </mesh>
-        </>
-      )}
       <Mirror />
       <Walker goal={goal} head={head} position={position} onArrive={onArrive} />
     </>
   )
+}
+
+/** A point `o` metres out in front of a display. */
+export function beside(place: Place, o: number): [number, number] {
+  const a = THREE.MathUtils.degToRad(place.face)
+  return [place.at[0] + o * Math.sin(a), place.at[1] + o * Math.cos(a)]
 }

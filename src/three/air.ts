@@ -26,7 +26,4 @@ export const dye = (target: THREE.Color, k: number) =>
     .lerp(WHITE, 0.08)
     .multiplyScalar(k)
 
-const motion = typeof window === 'undefined' ? null : window.matchMedia('(prefers-reduced-motion: reduce)')
-
-/** True while the visitor asks for reduced motion. */
-export const still = () => motion?.matches ?? false
+export { still } from '../lib/still.ts'

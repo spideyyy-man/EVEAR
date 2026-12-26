@@ -6,7 +6,7 @@ import figures from '../../lib/figures.json' with { type: 'json' }
 import plan from '../../lib/shop-plan.json' with { type: 'json' }
 import { still } from '../air'
 import { createFabricMaterial, setFabric } from '../fabricMaterial'
-import { Garment, type Outfit } from './Garments'
+import { Worn, type Outfit } from './Garments'
 import { setProbe, tracedLight, type Probe } from './light'
 import type { ShopRoom } from './room'
 
@@ -69,7 +69,7 @@ export function Figure({
         <mesh geometry={room.figures[index].body} material={mats.body} />
         <mesh geometry={room.figures[index].trousers} material={mats.trousers} />
         <group position={[0, me.y, 0]} scale={me.scale as [number, number, number]}>
-          <Garment outfit={outfit} wearer={wearer} figure={index} probe={probe} room={room} />
+          <Worn outfit={outfit} wearer={wearer} figure={index} probe={probe} room={room} />
         </group>
       </group>
     </group>

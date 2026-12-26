@@ -1,6 +1,7 @@
 import type { Colourway } from '../lib/products'
 
-/** Native radios, so arrow keys and one Tab stop come free. The 32 to 44px target holds a smaller chip. */
+/** Native radios, so arrow keys and one Tab stop come free. The 32 to 44px target holds a smaller chip.
+ * On a light ground set --pick; set --chip for another chip size. */
 export function ColourRadios({
   name,
   colours,
@@ -33,8 +34,8 @@ export function ColourRadios({
           />
           <span
             aria-hidden
-            className={`border border-[#F3EFE6]/25 outline-offset-2 outline-[#C9AD82] transition-colors peer-checked:border-[#C9AD82] peer-checked:outline-1 peer-focus-visible:outline-3 ${
-              small ? 'h-[14px] w-[14px]' : 'h-9 w-9'
+            className={`border border-current/25 outline-offset-2 outline-[var(--pick,#C9AD82)] transition-colors peer-checked:border-[var(--pick,#C9AD82)] peer-checked:outline-1 peer-focus-visible:outline-3 ${
+              small ? 'h-[14px] w-[14px]' : 'h-[var(--chip,36px)] w-[var(--chip,36px)]'
             }`}
             style={{ background: c.hex }}
           />

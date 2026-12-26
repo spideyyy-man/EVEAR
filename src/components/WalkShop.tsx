@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { useCart } from '../lib/cart-types'
 import plan from '../lib/shop-plan.json' with { type: 'json' }
+import { filmStore } from '../lib/film'
 import { openProduct, useOpenProduct } from '../lib/productModal'
 import { PRODUCTS, money, productBySlug } from '../lib/products'
+import { useStore } from '../lib/store'
 import { nearest, type Spot } from '../lib/walk'
-import { still } from '../three/air'
+import { still } from '../lib/still'
 import { FIGURES } from '../three/shop/Figures'
 import type { Outfit } from '../three/shop/Garments'
-import { beside, loadRoom, type ShopRoom } from '../three/shop/room'
+import { PIECES, loadRoom, type ShopRoom } from '../three/shop/room'
 import { Lens } from '../three/shop/Lens'
 import { ShopScene, type Target } from '../three/shop/ShopScene'
 import type { Goal, Head } from '../three/shop/Walker'
@@ -16,30 +18,42 @@ import { ColourRadios } from './ColourRadios'
 
 type At =
   | { kind: 'floor' }
-  | { kind: 'place'; index: number; close: boolean }
+  /** `index` counts the pieces on show */
+  | { kind: 'piece'; index: number; close: boolean }
   | { kind: 'fitting' }
   | { kind: 'figure'; index: number }
 
-const DOOR: Spot = { x: 0, z: 5.5 }
-const FIRST: Goal = { to: { x: -0.35, z: 4.3 }, look: [-0.5, 1.25, -5] }
+/** The film ends exactly here, looking exactly this way. */
+const DOOR: Spot = { x: plan.stops[0].at[0], z: plan.stops[0].at[1] }
+const FIRST: Goal = { to: { x: plan.stops[1].at[0], z: plan.stops[1].at[1] }, look: plan.stops[1].look as [number, number, number] }
 const SIZES = PRODUCTS[0].sizes
+/** The people wear the long sleeves; everything else is tried in the hand. */
+const WORN = PRODUCTS.filter((p) => p.kind === 'longsleeve')
 const { fitting } = plan
 
 /** Where to stand and look for each part of the shop. Phones look past the card below, wide screens past the card beside. */
 function goalFor(at: At, tall: boolean): Goal | null {
   const shift: [number, number] = tall ? [0, 0.17] : [0.13, 0]
-  if (at.kind === 'place') {
-    const place = plan.places[at.index]
-    const [x, z] = beside(place, 0, place.kind === 'rail' ? 0.14 : 0)
+  if (at.kind === 'piece') {
+    const piece = PIECES[at.index]
+    const place = plan.places[piece.place]
+    const [x, z] = piece.at
+    const flat = place.kind === 'table'
+    const middle = flat ? piece.y : piece.slug === 'quiet-crown' ? piece.y + 0.1 : piece.y - (place.kind === 'shelf' ? 0.32 : 0.46)
     if (at.close) {
-      const [sx, sz] = beside(place, 0.1, place.kind === 'rail' ? 0.78 : 0.68)
-      return { to: { x: sx, z: sz }, look: [x, 1.52, z], eye: 1.54, direct: true, shift }
+      const o = flat ? 0.62 : 0.8
+      const a = (place.face * Math.PI) / 180
+      return { to: { x: x + o * Math.sin(a), z: z + o * Math.cos(a) }, look: [x, middle + (flat ? 0 : 0.14), z], eye: flat ? 1.5 : middle + 0.2, direct: true, shift }
     }
-    return { to: { x: place.stand[0], z: place.stand[1] }, look: [x, 1.36, z], shift }
+    // in front of the display, a step towards the piece itself
+    const [sx, sz] = place.stand
+    const [cx, cz] = place.at
+    const side = place.kind === 'bay' || place.kind === 'shelf' ? 0.55 : 0
+    return { to: nearest({ x: sx + (x - cx) * side * Number(place.face === 0), z: sz + (z - cz) * side * Number(place.face !== 0) }), look: [x, middle, z], shift }
   }
   if (at.kind === 'fitting')
     return {
-      to: tall ? nearest({ x: fitting.stand[0], z: fitting.stand[1] + 1.5 }) : { x: fitting.stand[0], z: fitting.stand[1] },
+      to: tall ? nearest({ x: fitting.stand[0], z: fitting.stand[1] + 1.2 }) : { x: fitting.stand[0], z: fitting.stand[1] },
       look: [fitting.stand[0], 1.08, fitting.z],
       shift: [0, tall ? 0.04 : 0],
     }
@@ -64,7 +78,7 @@ export default function WalkShop() {
   const [goal, setGoal] = useState<Goal>({ to: DOOR, look: FIRST.look })
   const [arrived, setArrived] = useState(true)
   const [looked, setLooked] = useState(false)
-  const [shown, setShown] = useState<Outfit[]>(() => plan.places.map((p) => ({ slug: p.slug, colour: 0, size: 2 })))
+  const [shown, setShown] = useState<Outfit[]>(() => PIECES.map((p) => ({ slug: p.slug, colour: 0, size: productBySlug(p.slug).sizes.length > 1 ? 2 : 0 })))
   const [outfits, setOutfits] = useState<Outfit[]>(() =>
     ['second-skin', 'field-study', 'paper-thread', 'the-negative-space'].map((slug, i) => ({
       slug,
@@ -109,9 +123,10 @@ export default function WalkShop() {
     if (bar && tab) bar.scrollTo({ left: tab.offsetLeft - (bar.clientWidth - tab.clientWidth) / 2, behavior: still() ? 'auto' : 'smooth' })
   }, [at])
 
-  // through the door, once the shop is really in view
+  // through the door, once the film has cleared and the shop is really in view
+  const open = useStore(filmStore, (s) => s.open)
   useEffect(() => {
-    if (!room) return
+    if (!room || !open) return
     const io = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return
@@ -122,7 +137,7 @@ export default function WalkShop() {
     )
     io.observe(section.current!)
     return () => io.disconnect()
-  }, [room])
+  }, [room, open])
 
   if (failed) throw failed // the section's boundary offers a reload
 
@@ -131,7 +146,7 @@ export default function WalkShop() {
     setAt(next)
     const g = goalFor(next, tall)
     if (!g) return
-    setArrived(next.kind === 'place' && at.kind === 'place' && next.index === at.index)
+    setArrived(next.kind === 'piece' && at.kind === 'piece' && PIECES[next.index].place === PIECES[at.index].place)
     setGoal(g)
   }
   const walkTo = (to: Spot, look?: Goal['look']) => {
@@ -140,16 +155,16 @@ export default function WalkShop() {
     setGoal({ to, look })
   }
   const stepBack = () => {
-    if (at.kind === 'place' && at.close) go({ ...at, close: false })
+    if (at.kind === 'piece' && at.close) go({ ...at, close: false })
     else if (at.kind === 'figure') go({ kind: 'fitting' })
-    else if (at.kind !== 'floor') walkTo(nearest({ x: position.current.x * 0.6, z: Math.min(4.3, position.current.z + 1.6) }))
+    else if (at.kind !== 'floor') walkTo(nearest({ x: position.current.x * 0.6, z: Math.min(FIRST.to.z, position.current.z + 1.6) }))
   }
 
   /** changes when any garment does */
   const look = useMemo(() => ({ shown, outfits }), [shown, outfits])
 
   const pick = (t: Target) => {
-    if (t.kind === 'place') go({ kind: 'place', index: t.index, close: at.kind === 'place' && at.index === t.index && !at.close })
+    if (t.kind === 'piece') go({ kind: 'piece', index: t.index, close: at.kind === 'piece' && at.index === t.index && !at.close })
     else if (t.kind === 'figure') go({ kind: 'figure', index: t.index })
     else if (t.kind === 'counter') cart.openCart()
     else walkTo(t.to)
@@ -157,10 +172,11 @@ export default function WalkShop() {
 
   // the piece the card is about: on the display, or on the person
   const onFigure = at.kind === 'figure'
-  const piece = at.kind === 'place' ? shown[at.index] : onFigure ? outfits[at.index] : null
+  const piece = at.kind === 'piece' ? shown[at.index] : onFigure ? outfits[at.index] : null
   const product = piece && productBySlug(piece.slug)
+  const here = at.kind === 'piece' ? PIECES[at.index].place : -1
   const change = (patch: Partial<Outfit>) => {
-    if (at.kind !== 'place' && at.kind !== 'figure') return
+    if (at.kind !== 'piece' && at.kind !== 'figure') return
     const set = onFigure ? setOutfits : setShown
     set((all) => all.map((o, i) => (i === at.index ? { ...o, ...patch } : o)))
   }
@@ -278,7 +294,7 @@ export default function WalkShop() {
             />
             <Lens
               cut={look}
-              focus={at.kind === 'place' || at.kind === 'figure' ? (goal.look ?? null) : null}
+              focus={at.kind === 'piece' || at.kind === 'figure' ? (goal.look ?? null) : null}
             />
           </Canvas>
         ) : (
@@ -290,14 +306,14 @@ export default function WalkShop() {
       </div>
 
       {room && !looked && (
-        <p className="meta pointer-events-none absolute inset-x-0 top-[104px] text-center text-[#F3EFE6] [text-shadow:0_1px_10px_rgba(0,0,0,.7)]">
+        <p className="meta pointer-events-none absolute top-[96px] left-1/2 -translate-x-1/2 bg-[#111318] px-4 py-2 whitespace-nowrap text-[#F3EFE6]">
           Drag to look · tap to walk
         </p>
       )}
 
       {piece && product && arrived && (
         <div
-          key={at.kind}
+          key={at.kind === 'piece' ? piece.slug : 'figure'}
           role="region"
           aria-label={product.name}
           onKeyDown={onKeyDown}
@@ -311,7 +327,7 @@ export default function WalkShop() {
                 onChange={(e) => change({ slug: e.target.value, colour: 0 })}
                 className="font-display -ml-1 min-h-11 w-full cursor-pointer bg-[#111318] text-[1.5rem] text-[#F3EFE6]"
               >
-                {PRODUCTS.map((p) => (
+                {WORN.map((p) => (
                   <option key={p.slug} value={p.slug} className="font-sans text-base">
                     {p.name}
                   </option>
@@ -334,9 +350,9 @@ export default function WalkShop() {
               onChange={(colour) => change({ colour })}
             />
           </div>
-          <fieldset className="mt-2 flex gap-1 md:mt-3">
+          {product.sizes.length > 1 && <fieldset className="mt-2 flex gap-1 md:mt-3">
             <legend className="sr-only">Size</legend>
-            {SIZES.map((s, i) => (
+            {product.sizes.map((s, i) => (
               <label key={s} className="relative grid h-11 min-w-0 flex-1 place-items-center">
                 <input
                   type="radio"
@@ -350,39 +366,43 @@ export default function WalkShop() {
                 </span>
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
 
           <div className="mt-3 grid grid-cols-2 gap-2 md:mt-4">
             {onFigure ? (
               <button type="button" className="btn-ghost px-2 whitespace-nowrap" onClick={stepBack}>
                 Back
               </button>
-            ) : (
+            ) : product.kind === 'longsleeve' ? (
               <button type="button" className="btn-ghost px-2 whitespace-nowrap" onClick={tryOn}>
                 Try on
+              </button>
+            ) : (
+              <button type="button" className="btn-ghost px-2 whitespace-nowrap" onClick={() => at.kind === 'piece' && go({ ...at, close: !at.close })}>
+                {at.kind === 'piece' && at.close ? 'Step back' : 'Closer'}
               </button>
             )}
             <button
               type="button"
               className="btn-primary px-2 whitespace-nowrap"
-              onClick={() => cart.add(product, product.colours[piece.colour].name, SIZES[piece.size])}
+              onClick={() => cart.add(product, product.colours[piece.colour].name, product.sizes[piece.size])}
             >
               Add to bag
             </button>
           </div>
-          {at.kind === 'place' && (
+          {at.kind === 'piece' && (
             <div className="mt-1 flex justify-between md:mt-2">
-              <button
+              {product.kind === 'longsleeve' && <button
                 type="button"
                 className="nav-link min-h-11 cursor-pointer text-[#C5C7CC] hover:text-[#F3EFE6]"
                 onClick={() => go({ ...at, close: !at.close })}
               >
                 {at.close ? 'Step back' : 'Closer'}
-              </button>
+              </button>}
               <button
                 type="button"
                 className="nav-link min-h-11 cursor-pointer text-[#C5C7CC] hover:text-[#F3EFE6]"
-                onClick={() => openProduct(product.slug, piece.colour, SIZES[piece.size])}
+                onClick={() => openProduct(product.slug, piece.colour, product.sizes[piece.size])}
               >
                 Details
               </button>
@@ -392,14 +412,17 @@ export default function WalkShop() {
       )}
 
       {(at.kind === 'fitting' || onFigure) && arrived && (
-        <div role="group" aria-label="Who wears it" className="absolute inset-x-3 top-[84px] grid grid-cols-4 gap-1 md:inset-x-auto md:left-10 md:top-1/2 md:flex md:flex-col md:-translate-y-1/2 lg:left-16">
+        <div role="group" aria-label="Who wears it" className={`absolute inset-x-3 top-[84px] grid grid-cols-4 gap-1 md:top-auto md:bottom-[68px] ${
+            // at the figures' feet from across the room; up close they stand elsewhere, so a plain row
+            onFigure ? 'md:inset-x-16 md:flex' : 'md:inset-x-0 md:justify-items-center'
+          }`}>
           {FIGURES.map((f, i) => (
             <button
               key={i}
               type="button"
               aria-pressed={onFigure && at.index === i}
               onClick={() => go({ kind: 'figure', index: i })}
-              className="meta min-h-11 cursor-pointer bg-[#111318]/90 px-1 text-center md:px-3 md:text-left text-[#C5C7CC] aria-pressed:bg-[#F3EFE6] aria-pressed:text-[#111318]"
+              className="meta min-h-11 cursor-pointer bg-[#111318]/90 px-1 text-center md:px-4 text-[#C5C7CC] aria-pressed:bg-[#F3EFE6] aria-pressed:text-[#111318]"
             >
               {Math.round(f.height * 100)}
               <span className="max-md:sr-only"> cm</span> · {SIZES[f.size]}
@@ -415,13 +438,18 @@ export default function WalkShop() {
       >
         {plan.places.map((p, i) => (
           <button
-            key={p.slug}
+            key={p.id}
             type="button"
             className={tab}
-            aria-current={at.kind === 'place' && at.index === i ? 'true' : undefined}
-            onClick={() => go({ kind: 'place', index: i, close: false })}
+            aria-current={here === i ? 'true' : undefined}
+            onClick={() => {
+              // the same display again: its next piece
+              const mine = PIECES.flatMap((x, k) => (x.place === i ? [k] : []))
+              const now = at.kind === 'piece' ? mine.indexOf(at.index) : -1
+              go({ kind: 'piece', index: mine[(now + 1) % mine.length], close: false })
+            }}
           >
-            {productBySlug(p.slug).name}
+            {p.name}
           </button>
         ))}
         <button

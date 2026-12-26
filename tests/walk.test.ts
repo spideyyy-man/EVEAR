@@ -3,19 +3,22 @@ import { test } from 'node:test'
 import plan from '../src/lib/shop-plan.json' with { type: 'json' }
 import { fitPoint } from '../src/lib/fit.ts'
 import { PRODUCTS } from '../src/lib/products.ts'
-import { along, canStand, nearest, pace, plotWalk, route } from '../src/lib/walk.ts'
+import { along, canStand, pace, plotWalk, route } from '../src/lib/walk.ts'
 
 const stands = [
   ...plan.places.map((p) => p.stand),
   plan.fitting.stand,
   ...plan.fitting.x.map((x) => [x, plan.fitting.z + plan.fitting.near]),
-  [0, 4.6],
+  ...plan.stops.map((s) => s.at),
 ].map(([x, z]) => ({ x, z }))
 
 test('every place can be stood at, and every garment has one', () => {
   for (const s of stands) assert.ok(canStand(s), JSON.stringify(s))
-  assert.deepEqual(plan.places.map((p) => p.slug).sort(), PRODUCTS.map((p) => p.slug).sort())
+  assert.deepEqual(plan.places.flatMap((p) => p.pieces.map((x) => x.slug)).sort(), PRODUCTS.map((p) => p.slug).sort())
 })
+
+// a rounded corner may dip into the space kept around furniture, by less than half of it
+const ring = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
 
 test('no walk between places passes through furniture', () => {
   for (const a of stands)
@@ -23,8 +26,7 @@ test('no walk between places passes through furniture', () => {
       const walk = plotWalk(route(a, b))
       for (let d = 0; d <= walk.length; d += 0.05) {
         const p = along(walk, d)
-        const q = nearest(p)
-        assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.16, `${JSON.stringify([a, b, p])}`)
+        assert.ok(canStand(p) || ring.some((r) => canStand({ x: p.x + Math.cos(r) * 0.16, z: p.z + Math.sin(r) * 0.16 })), JSON.stringify([a, b, p]))
       }
       const end = along(walk, walk.length)
       assert.ok(Math.hypot(end.x - b.x, end.z - b.z) < 1e-6)

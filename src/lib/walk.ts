@@ -15,6 +15,9 @@ const around = ([x, z]: number[], w: number, d: number): Rect => ({
   z1: z + d / 2 + BODY,
 })
 
+// what each fixture takes up along its wall, and out from it
+const SIZE: Record<string, [number, number]> = { bay: [2.97, 0.95], shelf: [2.6, 0.7], plinth: [1.44, 1.44], stand: [1.4, 0.5] }
+
 const { room, fitting, table, counter, bench, places, props } = plan
 const solids: Rect[] = [
   around(table.at, table.size[0], table.size[1]),
@@ -22,13 +25,12 @@ const solids: Rect[] = [
   around(bench.at, bench.size[0], bench.size[1]),
   ...props.map((p) => around(p.at, p.size[0], p.size[1])),
   { x0: -room.x, x1: fitting.x[3] + 0.6 + BODY, z0: -room.z, z1: fitting.z + 0.75 + BODY },
-  ...places.map((p) =>
-    p.kind === 'rail'
-      ? p.face === 0
-        ? around(p.at, 2.8, 0.9)
-        : around(p.at, 0.9, 2.8)
-      : around(p.at, p.kind === 'plinth' ? 1.44 : 0.8, p.kind === 'plinth' ? 1.44 : 0.5),
-  ),
+  ...places
+    .filter((p) => p.kind !== 'table') // the table is above
+    .map((p) => {
+      const [w, d] = SIZE[p.kind]
+      return p.face % 180 === 0 ? around(p.at, w, d) : around(p.at, d, w)
+    }),
 ]
 
 export const canStand = ({ x, z }: Spot) =>

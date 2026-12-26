@@ -1,240 +1,365 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AnimatePresence, LayoutGroup, animate, motion, useMotionValue, usePresence } from 'framer-motion'
 import { ColourRadios } from './ColourRadios'
-import { Viewer3D } from './Viewer3D'
-import { money, productBySlug } from '../lib/products'
-import { closeProduct, productModal, useOpenProduct } from '../lib/productModal'
-import { stageStore } from '../lib/scenes'
+import { Loupe } from './store/Loupe'
+import { PiecePhoto, type View } from './store/PiecePhoto'
+import { sizeGuide } from './store/sizeGuide'
 import { FREE_SHIPPING_AT, useCart } from '../lib/cart-types'
 import { fabricOf } from '../lib/fabrics'
+import { foldedPhoto } from '../lib/photos'
+import { closeProduct, productModal, useOpenProduct } from '../lib/productModal'
+import { money, productBySlug } from '../lib/products'
+import { stageStore } from '../lib/scenes'
 import { useDialog } from '../lib/useDialog'
+import { still } from '../lib/still'
 
-/**
- * PLACEHOLDER numbers, not measured garments: confirm with the pattern maker before launch.
- * Centimetres for a neutral body, scaled below by each product's silhouette.
- */
-const PLACEHOLDER_GARMENT_CM: Record<string, { chest: number; length: number; sleeve: number }> = {
-  XS: { chest: 96, length: 67, sleeve: 20 },
-  S: { chest: 102, length: 69, sleeve: 21 },
-  M: { chest: 108, length: 71, sleeve: 22 },
-  L: { chest: 114, length: 73, sleeve: 23 },
-  XL: { chest: 120, length: 75, sleeve: 24 },
-  XXL: { chest: 126, length: 77, sleeve: 25 },
-}
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 
 export function ProductModal() {
   const slug = useOpenProduct()
-  const cart = useCart()
-  const [colourIndex, setColourIndex] = useState(0)
-  const [size, setSize] = useState('M')
-  const [guideOpen, setGuideOpen] = useState(false)
-  const dialog = useDialog(slug !== null, closeProduct)
+  return <AnimatePresence>{slug && <ProductPage key={slug} slug={slug} />}</AnimatePresence>
+}
 
-  const product = slug ? productBySlug(slug) : null
+function ProductPage({ slug }: { slug: string }) {
+  const product = productBySlug(slug)
+  const cart = useCart()
+  const open = useOpenProduct() === slug
+  const [present, leave] = usePresence()
+  const dialog = useDialog(open, closeProduct)
+
+  const [colourIndex, setColourIndex] = useState(() => productModal.get().colour % product.colours.length)
+  const [size, setSize] = useState('')
+  const [view, setView] = useState<View>('hung')
+  const [closer, setCloser] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [landed, setLanded] = useState(false)
+  const colour = product.colours[colourIndex]
+  const guide = sizeGuide(product)
+
+  const sheet = useRef<HTMLDivElement>(null)
+  const photo = useRef<HTMLDivElement>(null)
+  const print = useRef<HTMLDivElement>(null)
+  const shadow = useRef<HTMLDivElement>(null)
+  const origin = useRef<HTMLElement | null>(null)
+  const settled = useRef(false)
+  /** 0 on the wall, 1 on the page. Everything below is drawn from it, so it can turn back at any point. */
+  const p = useMotionValue(0)
+
+  const paint = () => {
+    const t = p.get()
+    const back = 1 - t
+    const el = photo.current
+    if (!el) return
+    const calm = still()
+    sheet.current!.style.opacity = String(clamp01(t * (calm ? 1 : 1.7)))
+
+    // both places are read again each frame, so a scroll, a resize or a lost scrollbar cannot misplace it
+    const wall = origin.current?.isConnected ? origin.current.getBoundingClientRect() : null
+    if (calm) {
+      el.style.opacity = String(t)
+    } else if (t === 1) {
+      el.style.transform = print.current!.style.clipPath = ''
+      shadow.current!.style.opacity = '0'
+    } else if (wall?.width) {
+      const page = el.parentElement!.getBoundingClientRect()
+      const lift = 4 * clamp01(t) * back
+      const scale = 1 + (wall.width / page.width - 1) * back
+      el.style.transform = `translate(${(wall.left - page.left) * back}px, ${(wall.top - page.top) * back}px) scale(${scale}) rotate(${-0.8 * lift}deg)`
+      shadow.current!.style.opacity = String(lift)
+      // the part that was under the page header stays under it
+      const header = document.querySelector('[data-store-bar]')?.getBoundingClientRect().bottom ?? 0
+      const hidden = clamp01((header - wall.top) / wall.height) * back
+      print.current!.style.clipPath = hidden > 0 ? `inset(${hidden * 100}% 0 0 0)` : ''
+    } else {
+      // opened from somewhere without a photograph: the print unrolls from its top edge
+      el.style.transform = `translateY(${-24 * back}px)`
+      print.current!.style.clipPath = `inset(0 0 ${back * 100}% 0)`
+    }
+
+    dialog.current?.querySelectorAll<HTMLElement>('[data-late]').forEach((node, i) => {
+      const own = calm ? t : clamp01((t - 0.62 - i * 0.025) / 0.2)
+      node.style.opacity = own === 1 ? '' : String(own)
+      node.style.transform = own === 1 || calm ? '' : `translateY(${(1 - own) * 16}px)`
+    })
+  }
+
+  useEffect(() => p.on('change', paint))
+
+  useLayoutEffect(() => {
+    if (open) {
+      const chosen = productModal.get()
+      if (origin.current && origin.current !== chosen.from) origin.current.style.opacity = ''
+      origin.current = chosen.from
+      setColourIndex(chosen.colour % product.colours.length)
+      setSize(product.sizes.includes(chosen.size) ? chosen.size : product.sizes[0])
+      stageStore.set({ selected: slug, color: chosen.colour })
+      // it leaves the wall; opacity, so the button can still take focus back
+      if (origin.current) origin.current.style.opacity = '0'
+    } else {
+      setCloser(false)
+      setView('hung')
+    }
+    settled.current = false
+    setLanded(false)
+    paint()
+    const run = animate(p, open ? 1 : 0, {
+      ...(still()
+        ? { duration: 0.14 }
+        : { type: 'spring', visualDuration: open ? 0.62 : 0.5, bounce: 0 }),
+      onComplete: () => {
+        settled.current = open
+        if (!open) setLanded(true)
+      },
+    })
+    return () => run.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   useEffect(() => {
-    if (!slug) return
-    const chosen = productModal.get()
-    setColourIndex(chosen.colour)
-    setSize(chosen.size)
-    setGuideOpen(false)
-    stageStore.set({ selected: slug, color: chosen.colour })
-  }, [slug])
+    if (present || !landed) return
+    if (origin.current) origin.current.style.opacity = ''
+    leave()
+  }, [present, landed, leave])
 
-  const colour = product ? product.colours[colourIndex % product.colours.length] : null
+  useEffect(
+    () => () => {
+      if (origin.current) origin.current.style.opacity = ''
+    },
+    [],
+  )
+
+  const pickColour = (i: number) => {
+    setColourIndex(i)
+    stageStore.set({ color: i })
+    // the card on the wall changes too, so the photograph that returns is the one that left
+    productModal.set({ colour: i })
+  }
+
+  const views = foldedPhoto(slug, colourIndex) ? (['hung', 'folded'] as const) : []
 
   return (
-    <AnimatePresence>
-      {product && colour && (
-        <div
-          ref={dialog}
-          tabIndex={-1}
-          data-lenis-prevent
-          className="fixed inset-0 z-[55] flex items-stretch justify-center outline-none"
-          style={{ background: 'rgba(7, 8, 11, 0.88)' }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${product.name} details`}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-            className="relative m-0 w-full max-w-[1180px] overflow-y-auto border border-[#2B303B] bg-[#111318] text-[#F3EFE6] shadow-[0_24px_64px_rgba(0,0,0,0.65)] sm:m-6"
-          >
-            <button
-              type="button"
-              onClick={closeProduct}
-              className="meta absolute right-4 top-4 z-10 min-h-11 cursor-pointer border border-[#2B303B] bg-[#090A0D] px-3.5 py-2.5 text-[#A5A8B0] transition-colors hover:border-[#C9AD82] hover:text-[#F3EFE6]"
-            >
-              Close
-            </button>
+    <div
+      ref={dialog}
+      tabIndex={-1}
+      data-lenis-prevent
+      className={`on-paper fixed inset-0 z-[55] text-[#111318] outline-none ${open ? '' : 'pointer-events-none'}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${product.name} details`}
+    >
+      <div ref={sheet} className="absolute inset-0 bg-[#F3EFE6]" />
 
-            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-              <div className="relative border-b border-[#2B303B] md:border-b-0 md:border-r">
-                <Viewer3D
-                  colour={colour.hex}
-                  fabric={fabricOf(product.slug)}
-                  silhouette={product.silhouette}
-                  background="#0E1015"
-                  className="aspect-[4/5] w-full md:h-full"
-                />
-                <div className="pointer-events-none absolute left-5 top-5 border border-[#2B303B] bg-[#111318] px-3 py-1.5">
-                  <p className="meta text-[#C9AD82]">
-                    {product.symbol} <span className="text-[#747984]" aria-hidden>/</span>{' '}
-                    <span className="text-[#A5A8B0]">{product.weight}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="px-6 py-8 sm:px-9">
-                <p className="meta text-[#C9AD82]">{product.fit}</p>
-                <h2 className="display mt-3 text-[clamp(1.9rem,3vw,2.6rem)] text-[#F3EFE6]">
-                  {product.name}
-                </h2>
-                <p className="mt-2 tabular text-[1rem] font-semibold text-[#C9AD82]">
-                  {money(product.price)}
-                </p>
-
-                <p className="mt-5 max-w-[44ch] text-[0.94rem] leading-relaxed text-[#A5A8B0]">
-                  {product.story}
-                </p>
-                <p className="mt-3 max-w-[44ch] text-[0.94rem] leading-relaxed text-[#F3EFE6]">
-                  <span className="meta mr-2 text-[#C9AD82]">In the hand</span>
-                  {fabricOf(product.slug).hand}
-                </p>
-
-                <div className="mt-7 border-t border-[#2B303B] pt-5">
-                  <p className="meta mb-2 text-[#A5A8B0]" aria-hidden>
-                    Colour / {colour.name}
-                  </p>
-                  <ColourRadios
-                    name="product-colour"
-                    colours={product.colours}
-                    value={colourIndex}
-                    onChange={(i) => {
-                      setColourIndex(i)
-                      stageStore.set({ color: i })
-                    }}
-                  />
-                </div>
-
-                <div className="mt-6">
-                  <div className="flex items-center justify-between">
-                    <p className="meta text-[#A5A8B0]">Size / {size}</p>
-                    <button
-                      type="button"
-                      aria-expanded={guideOpen}
-                      aria-controls="size-guide"
-                      className="meta min-h-11 cursor-pointer text-[#A5A8B0] underline-offset-4 transition-colors hover:text-[#C9AD82] hover:underline"
-                      onClick={() => setGuideOpen((v) => !v)}
-                    >
-                      {guideOpen ? 'Hide size guide' : 'Size guide'}
-                    </button>
-                  </div>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {product.sizes.map((s) => {
-                      const active = size === s
-                      return (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => setSize(s)}
-                          aria-pressed={active}
-                          className="min-h-11 min-w-11 cursor-pointer border px-3 py-2.5 text-[0.78rem] font-medium uppercase tracking-[0.1em] transition-colors"
-                          style={{
-                            borderColor: active ? '#C9AD82' : '#2B303B',
-                            background: active ? '#1A1D24' : '#090A0D',
-                            color: active ? '#F3EFE6' : '#A5A8B0',
-                          }}
-                        >
-                          {s}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <div id="size-guide" hidden={!guideOpen} className="mt-4">
-                    <table className="w-full border-collapse text-left text-[0.82rem] tabular">
-                      <caption className="mb-2 text-left text-[0.78rem] leading-relaxed text-[#A5A8B0]">
-                        Garment measurements in cm. These are provisional and may change before
-                        release.
-                      </caption>
-                      <thead>
-                        <tr className="meta border-b border-[#2B303B] text-[#A5A8B0]">
-                          {['Size', 'Chest, around', 'Length', 'Sleeve'].map((h) => (
-                            <th key={h} scope="col" className="py-2 pr-2 font-normal">
-                              {h}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {product.sizes.map((s) => {
-                          const cm = PLACEHOLDER_GARMENT_CM[s]
-                          const cut = product.silhouette
-                          return (
-                            <tr
-                              key={s}
-                              className={`border-b border-[#2B303B] ${s === size ? 'text-[#C9AD82]' : 'text-[#F3EFE6]'}`}
-                            >
-                              <th scope="row" className="py-2 pr-2 font-medium">
-                                {s}
-                              </th>
-                              <td>{Math.round(cm.chest * cut.bodyWidth)}</td>
-                              <td>{Math.round(cm.length * cut.bodyLength)}</td>
-                              <td>{Math.round(cm.sleeve * cut.sleeve)}</td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn-primary mt-7 w-full"
-                  onClick={() => {
-                    // the closing dialog stays clickable while it animates out
-                    if (!productModal.get().slug) return
-                    cart.add(product, colour.name, size)
-                    closeProduct()
-                  }}
+      <div className={`absolute inset-0 overflow-x-hidden overscroll-contain ${open ? 'overflow-y-auto' : 'overflow-y-hidden'}`}>
+        <div className="mx-auto grid min-h-full max-w-[1500px] grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-[clamp(40px,6vw,104px)] lg:px-12">
+          <div className="lg:py-6">
+            <div className="relative lg:sticky lg:top-6 lg:flex lg:gap-3">
+              {views.length > 0 && (
+                <div
+                  data-late
+                  className="absolute right-3 bottom-3 z-10 flex gap-2 lg:static lg:flex-col"
+                  role="group"
+                  aria-label="Photograph"
                 >
-                  Add to bag · {money(product.price)}
-                </button>
-                <p className="mt-3 text-[0.82rem] text-[#A5A8B0]">
-                  Free shipping from {money(FREE_SHIPPING_AT)} · Made to order in Portugal · 30‑day returns
-                </p>
-
-                <dl className="mt-7 grid grid-cols-2 gap-x-5 gap-y-4 border-t border-[#2B303B] pt-5">
-                  {[
-                    ['Fabric', product.fabric],
-                    ['Weight', product.weight],
-                    ['Fit', product.fit],
-                    ['Finish', product.details[1] ?? 'Garment washed'],
-                  ].map(([k, v]) => (
-                    <div key={k}>
-                      <dt className="meta text-[#A5A8B0]">{k}</dt>
-                      <dd className="mt-1 text-[0.86rem] leading-snug text-[#F3EFE6]">{v}</dd>
-                    </div>
+                  {views.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={view === v}
+                      onClick={() => {
+                        setCloser(false)
+                        setView(v)
+                      }}
+                      className={`relative h-[60px] w-12 cursor-pointer border lg:h-20 lg:w-16 ${view === v ? 'border-[#111318]' : 'border-[#111318]/15 hover:border-[#111318]/50'}`}
+                    >
+                      <span className="sr-only">{v === 'hung' ? 'Hung' : 'Folded'}</span>
+                      <span aria-hidden>
+                        <PiecePhoto product={product} colour={colourIndex} view={v} eager />
+                      </span>
+                    </button>
                   ))}
-                </dl>
+                </div>
+              )}
 
-                <ul className="mt-5 space-y-2 border-t border-[#2B303B] pt-5">
-                  {product.details.map((d) => (
-                    <li key={d} className="flex items-start gap-2.5 text-[0.86rem] text-[#A5A8B0]">
-                      <span className="mt-[9px] block h-px w-3 shrink-0 bg-[#C9AD82]" aria-hidden />
-                      {d}
-                    </li>
-                  ))}
-                </ul>
+              {/* the frame keeps its place in the page while the photograph travels */}
+              <div className="relative aspect-[4/5] w-full lg:w-[min(calc((100svh-48px)*0.8),800px,50vw)]">
+                <div ref={photo} className="absolute inset-0 origin-top-left will-change-transform">
+                  <div
+                    ref={shadow}
+                    aria-hidden
+                    className="absolute inset-0 opacity-0 shadow-[0_40px_70px_-10px_rgba(40,30,18,0.5)]"
+                  />
+                  <div ref={print} className="absolute inset-0">
+                    <Loupe on={closer} setOn={setCloser} ready={settled}>
+                      <PiecePhoto product={product} colour={colourIndex} view={view} eager />
+                    </Loupe>
+                  </div>
+                </div>
               </div>
             </div>
-          </motion.div>
+          </div>
+
+          <LayoutGroup>
+            <div className="px-5 pt-7 sm:px-8 lg:max-w-[440px] lg:px-0 lg:pt-24 lg:pb-14">
+              <div data-late>
+                <h2 className="display pr-16 text-[clamp(2.4rem,4vw,3.6rem)] lg:pr-0">{product.name}</h2>
+                <p className="mt-3 flex items-baseline gap-4 text-[#5C564A]">
+                  <span className="tabular text-[1.05rem] font-semibold text-[#111318]">
+                    {money(product.price)}
+                  </span>
+                  {product.fit}
+                </p>
+              </div>
+
+              <p data-late className="mt-6 max-w-[42ch] leading-relaxed text-[#3A372F]">
+                {product.story}
+              </p>
+
+              <div data-late className="mt-8">
+                <p className="meta mb-1.5 text-[#5C564A]" aria-hidden>
+                  {colour.name}
+                </p>
+                <ColourRadios
+                  name="product-colour"
+                  colours={product.colours}
+                  value={colourIndex}
+                  onChange={pickColour}
+                />
+              </div>
+
+              <div data-late className="mt-6">
+                <div className="flex items-center justify-between">
+                  <p className="meta text-[#5C564A]" id="product-size">
+                    Size
+                  </p>
+                  <button
+                    type="button"
+                    aria-expanded={guideOpen}
+                    aria-controls="size-guide"
+                    className="min-h-11 cursor-pointer text-[0.86rem] underline decoration-[#111318]/30 underline-offset-4 transition-colors hover:decoration-[#111318]"
+                    onClick={() => setGuideOpen((v) => !v)}
+                  >
+                    {guideOpen ? 'Hide size guide' : 'Size guide'}
+                  </button>
+                </div>
+                <div className="flex" role="group" aria-labelledby="product-size">
+                  {product.sizes.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSize(s)}
+                      aria-pressed={size === s}
+                      className={`-ml-px min-h-12 min-w-11 flex-1 cursor-pointer border text-[0.86rem] font-medium transition-colors first:ml-0 ${
+                        size === s
+                          ? 'border-[#111318] bg-[#111318] text-[#F3EFE6]'
+                          : 'border-[#111318]/25 hover:bg-[#111318]/8'
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <div id="size-guide">
+                  <AnimatePresence initial={false}>
+                    {guideOpen && (
+                      <motion.div
+                        initial={{ clipPath: 'inset(0 0 100% 0)', y: still() ? 0 : -10 }}
+                        animate={{ clipPath: 'inset(0 0 0% 0)', y: 0 }}
+                        exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                        transition={{ duration: still() ? 0 : 0.5, ease: [0.22, 1, 0.36, 1] }}
+                        className="pt-5"
+                      >
+                        <table className="tabular w-full border-collapse text-left text-[0.86rem]">
+                          <caption className="caption-bottom pt-3 text-left text-[0.8rem] text-[#5C564A]">
+                            Finished garment, in cm. Provisional until release.
+                          </caption>
+                          <thead>
+                            <tr className="border-b border-[#111318]/40 align-bottom text-[0.8rem] text-[#5C564A]">
+                              {['Size', ...guide.columns].map((h) => (
+                                <th key={h} scope="col" className="py-2 pr-2 font-normal first:pl-2">
+                                  {h}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {guide.rows.map((r) => (
+                              <tr
+                                key={r.size}
+                                className={`border-b border-[#111318]/12 ${r.size === size ? 'bg-[#111318]/7 font-semibold' : ''}`}
+                              >
+                                <th scope="row" className="py-2 pr-2 pl-2 font-semibold">
+                                  {r.size}
+                                </th>
+                                {r.cm.map((n, i) => (
+                                  <td key={guide.columns[i]}>{n}</td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+
+              {/* what follows slides down for the size guide instead of jumping */}
+              <motion.div
+                layout={still() ? false : 'position'}
+                layoutDependency={guideOpen}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="sticky bottom-0 z-10 -mx-5 mt-6 sm:-mx-8 lg:static lg:mx-0"
+              >
+                <div data-late className="bg-[#F3EFE6] px-5 py-3 sm:px-8 lg:p-0">
+                  <button
+                    type="button"
+                    className="btn-primary min-h-13 w-full"
+                    onClick={() => {
+                      if (!open) return
+                      cart.add(product, colour.name, size)
+                      closeProduct()
+                    }}
+                  >
+                    {product.sizes.length > 1 ? `Add to bag, size ${size}` : 'Add to bag'}
+                  </button>
+                </div>
+              </motion.div>
+
+              <motion.div
+                layout={still() ? false : 'position'}
+                layoutDependency={guideOpen}
+                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                className="pb-10 lg:pb-0"
+              >
+                <div data-late>
+                  <p className="mt-3 text-[0.86rem] text-[#5C564A]">
+                    Free shipping from {money(FREE_SHIPPING_AT)}. 30 days to return.
+                  </p>
+                  <p className="font-display mt-9 max-w-[30ch] text-[1.4rem] leading-snug">
+                    {fabricOf(slug).hand}
+                  </p>
+                  <ul className="mt-6 border-t border-[#111318]/15 text-[0.9rem] text-[#3A372F]">
+                    {[product.fabric, ...product.details].map((d) => (
+                      <li key={d} className="border-b border-[#111318]/15 py-2.5">
+                        {d}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </motion.div>
+            </div>
+          </LayoutGroup>
         </div>
-      )}
-    </AnimatePresence>
+      </div>
+
+      <button
+        data-late
+        type="button"
+        onClick={closeProduct}
+        className="meta absolute top-3 right-3 z-10 min-h-11 cursor-pointer bg-[#F3EFE6] px-4 transition-colors hover:bg-[#111318] hover:text-[#F3EFE6] lg:top-6 lg:right-8"
+      >
+        Close
+      </button>
+    </div>
   )
 }

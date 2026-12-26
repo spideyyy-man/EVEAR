@@ -1,8 +1,4 @@
 import Lenis from 'lenis'
-import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-
-gsap.registerPlugin(ScrollTrigger)
 
 let lenis: Lenis | null = null
 const locks = new Set<string>()
@@ -19,28 +15,11 @@ export function initSmoothScroll(): () => void {
     touchMultiplier: 1.15,
     smoothWheel: true,
     syncTouch: false,
-    autoRaf: false,
+    autoRaf: true,
   })
   lenis = instance
 
-  const onScroll = () => ScrollTrigger.update()
-  instance.on('scroll', onScroll)
-
-  const tick = (time: number) => instance.raf(time * 1000)
-  gsap.ticker.add(tick)
-  gsap.ticker.lagSmoothing(0)
-
-  const refresh = () => ScrollTrigger.refresh()
-  const onResize = () => window.setTimeout(refresh, 180)
-  const first = window.setTimeout(refresh, 300)
-  window.addEventListener('resize', onResize)
-  document.fonts?.ready.then(refresh).catch(() => {})
-
   return () => {
-    window.clearTimeout(first)
-    window.removeEventListener('resize', onResize)
-    gsap.ticker.remove(tick)
-    gsap.ticker.lagSmoothing(500, 33)
     instance.destroy()
     if (lenis === instance) lenis = null
     locks.clear()
@@ -61,7 +40,7 @@ export function scrollToTarget(target: number | string | HTMLElement, offset = 0
   }
 }
 
-/** Immediate deterministic jump synced with Lenis (used by debug/QA inspection). */
+/** Immediate deterministic jump synced with Lenis. */
 export function scrollToImmediate(y: number) {
   if (lenis) {
     lenis.scrollTo(y, { immediate: true, force: true })
@@ -72,7 +51,8 @@ export function scrollToImmediate(y: number) {
 export function scrollToElementId(id: string, offset = 0) {
   const el = document.getElementById(id)
   if (!el) return
-  scrollToTarget(el, offset)
+  // a pinned section moves inside its seat, so the seat says where it is
+  scrollToTarget(el.closest<HTMLElement>('[data-seat]') ?? el, offset)
   // keyboard and screen reader users arrive with the scroll
   el.tabIndex = -1
   el.focus({ preventScroll: true })

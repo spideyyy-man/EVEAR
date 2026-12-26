@@ -72,4 +72,21 @@ export const FABRICS: Record<string, Fabric> = {
   },
 }
 
+/** Later pieces share a cloth with the first six and differ in how they feel. */
+const shared = (slug: string, hand: string, words: Fabric['words']) => ({ ...FABRICS[slug], hand, words })
+Object.assign(FABRICS, {
+  'first-light': shared('second-skin', 'Light, soft loops with a clean face. It moves when you do.', ['Light', 'Soft', 'Plain']),
+  'plain-word': shared('second-skin', 'Thick jersey with a dry face. It falls straight and stays there.', ['Thick', 'Dry', 'Steady']),
+  'undertone': shared('second-skin', 'Smooth outside, small loops inside. It warms up in a minute.', ['Looped', 'Warm', 'Smooth']),
+  'low-voice': shared('second-skin', 'Brushed inside until it feels like a blanket. It is heavy in the hood.', ['Brushed', 'Deep', 'Warm']),
+  'open-letter': shared('field-study', 'Canvas washed until it bends. You can still feel the grain.', ['Grainy', 'Washed', 'Firm']),
+  'margin': shared('paper-thread', 'A basket weave you can feel with a fingernail. Crisp, then easy.', ['Crisp', 'Textured', 'Light']),
+  'long-line': shared('field-study', 'Fine twill with some weight below the knee. It hangs straight.', ['Fine', 'Straight', 'Firm']),
+  'second-draft': shared('second-skin', 'Loops inside, a flat face outside. It gives at the knee.', ['Looped', 'Easy', 'Warm']),
+  'half-measure': shared('field-study', 'Mid-weight twill, washed once. Cool on the leg.', ['Cool', 'Washed', 'Dry']),
+  'carry': shared('paper-thread', 'Stiff canvas that softens at the corners first.', ['Stiff', 'Raw', 'Strong']),
+  'loose-end': shared('second-skin', 'Brushed wool with a short nap. Stroke it one way and it lies down.', ['Brushed', 'Warm', 'Napped']),
+  'quiet-crown': shared('second-skin', 'Deep ribs that close up again when you let go.', ['Ribbed', 'Elastic', 'Warm']),
+})
+
 export const fabricOf = (slug: string): Fabric => FABRICS[slug] ?? FABRICS['the-quiet-one']

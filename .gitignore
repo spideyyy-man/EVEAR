@@ -9,3 +9,4 @@ shots.mjs
 .env*
 !.env.example
 .vercel/
+.render/
