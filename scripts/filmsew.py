@@ -82,6 +82,7 @@ for i in np.flatnonzero(near):
 def wave(x, z, t, calm):
     """air moving down a hanging length of cloth"""
     slack = np.clip((.62 - z) / 1.6, 0, 1)
+    calm = calm * float(sm((t - 98) / 20))  # still while the lens is a hand's width away
     return calm * slack * (.030 * np.sin(x * 3.1 + t * .11 + 1.2 * z) + .016 * np.sin(x * 7.3 - t * .16 + 2.1 * z + 1) + .006 * np.sin(x * 15 + t * .2 - 3 * z))
 
 
@@ -117,9 +118,32 @@ nickel = plain('nickel', (.62, .58, .52), .28, 1.); oak = plain('oak', (.42, .27
 bar = tube('hanger', np.array([(x, 0, -.022 - (slope * .96 + .006) * max(0, abs(x) - nw * .35) / (sh - nw * .35)) for x in np.linspace(-half, half, 41)]), .0085, oak)
 an = np.linspace(-.5 * math.pi, 1.02 * math.pi, 30); hook = tube('hook', np.r_[[(0, 0, -.02), (0, 0, .058)], np.c_[.021 * np.cos(an), np.zeros(30), .083 + .021 * np.sin(an)]], .0021, nickel)
 
+# tailor's chalk: the pattern is drawn on the cloth before the scissors follow it
+nxt = {}; [nxt.setdefault(a, []).append(b) or nxt.setdefault(b, []).append(a) for a, b in rim.tolist()]; loops = []; seen = set()
+for a in nxt:
+    if a in seen: continue
+    way = [a]; seen.add(a)
+    while True:
+        b = next((q for q in nxt[way[-1]] if q not in seen), None)
+        if b is None: break
+        way.append(b); seen.add(b)
+    if len(way) > 20: loops.append(flat[way + way[:1]])
+chalk = bpy.data.curves.new('chalk', 'CURVE'); chalk.dimensions = '3D'; chalk.bevel_depth = .0011; chalk.bevel_resolution = 0; chalk.materials.append(plain('chalk', (.10, .20, .42), .95)); sc.collection.objects.link(bpy.data.objects.new('chalk', chalk))
+
+
+def draw_chalk(f):
+    chalk.splines.clear()
+    if f >= CUT: return
+    for q, way in enumerate(loops):
+        k = float(sm((f - 106 - q * .8) / 11)); m = int(k * len(way))
+        if m < 2: continue
+        p = way[:m].copy(); p[:, 1] = wave(p[:, 0], p[:, 2], f, 1.) - .0011; w = .8 + .35 * np.sin(np.arange(m) * 1.7) * np.sin(np.arange(m) * .37 + q)
+        s_ = chalk.splines.new('POLY'); s_.points.add(m - 1); s_.points.foreach_set('co', np.c_[p, np.ones(m)].astype(np.float32).ravel()); s_.points.foreach_set('radius', w.astype(np.float32))
+
+
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.sensor_width = 36; cam.clip_start = .002; cam.dof.use_dof = True
 # position, look, lens, f-stop. It leaves the weave where the loom chapter ends and arrives where the shop begins.
-CAM = {96: (0, -.052, -.022, 0, 0, .001, 46, .5), 104: (.05, -.26, -.06, .02, 0, .0, 46, 2.), 118: (.34, -1.55, -.30, .05, 0, -.18, 40, 4.), 132: (.10, -2.35, -.34, 0, 0, -.26, 38, 5.6), 150: (-.95, -1.55, -.10, -.02, 0, -.24, 40, 4.), 166: (-.62, -1.25, .02, .02, 0, -.22, 42, 4.), 180: (-.34, -1.62, -.18, 0, 0, -.31, 44, 5.6), 191: (-.12, -1.72, -.27, 0, 0, -.33, 44, 5.6)}
+CAM = {96: (0, -.052, -.016, 0, 0, .001, 46, 2.2), 104: (.05, -.26, -.06, .02, 0, .0, 46, 4.), 118: (.34, -1.55, -.30, .05, 0, -.18, 40, 4.), 132: (.10, -2.35, -.34, 0, 0, -.26, 38, 5.6), 150: (-.95, -1.55, -.10, -.02, 0, -.24, 40, 4.), 166: (-.62, -1.25, .02, .02, 0, -.22, 42, 4.), 180: (-.34, -1.62, -.18, 0, 0, -.31, 44, 5.6), 191: (-.12, -1.72, -.27, 0, 0, -.33, 44, 5.6)}
 
 
 def spline(f):
@@ -147,7 +171,7 @@ def build(f):
     pieces.hide_render = is_done or f < CUT; done.hide_render = not is_done
     if is_done: done.data.vertices.foreach_set('co', closed(run[-1])[used].astype(np.float32).ravel()); done.data.update()
     else: pieces.data.vertices.foreach_set('co', p.astype(np.float32).ravel()); pieces.data.update()
-    threads.splines.clear(); reach = sm((f - (CUT + 14)) / 14)
+    draw_chalk(f); threads.splines.clear(); reach = sm((f - (CUT + 14)) / 14)
     if 0 < reach and not is_done:
         for q, (i, j) in enumerate(pick):
             if sm((f - (CUT + 14) - (q % 23) * .35) / 6) <= 0: continue
@@ -160,7 +184,7 @@ def build(f):
     roller.location.z = .9 * sm((f - CUT - 6) / 22)
     # from across the room the threads close up into plain cloth
     k_ = 1 - sm((f - 102) / 18); mat.node_tree.nodes['laid'].inputs['Strength'].default_value = .9 * k_; mat.node_tree.nodes['tone'].inputs[0].default_value = k_
-    q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0))
+    q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0)) if f > 118 else max(.02, -co.location.y + float(wave(np.array(q[3]), np.array(q[5]), f, 1.)))
 
 
 r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.samples = SPP; c.adaptive_threshold = .04; c.use_denoising = True; c.max_bounces = 4; c.caustics_reflective = c.caustics_refractive = False
@@ -169,5 +193,5 @@ for f in range(A, B + 1, STEP):
     p = f'{OUT}/{f:04d}.png'
     if os.path.exists(p) and os.path.getsize(p) > 1000: continue
     t = time.time(); build(f)
-    if os.environ.get('DRY'): continue
+    if os.environ.get('DRY'): print('LOOPS', f, len(loops), [len(q) for q in loops], len(chalk.splines), round(cam.dof.focus_distance, 3), flush=True); continue
     r.filepath = p; bpy.ops.render.render(write_still=True); print('SHOT', f, round(time.time() - t, 1), flush=True)
