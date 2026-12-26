@@ -17,7 +17,7 @@ def woven(m, pitch=.0017, k=8, px=96):
     """the threads the loom has just laid, one over one, seen from a hand's width"""
     g = np.random.default_rng(4); N_ = k * px; t = (np.arange(N_) + .5) / px; U, V_ = np.meshgrid(t, t, indexing='ij'); iu, iv = U.astype(int), V_.astype(int); fu, fv = U - iu - .5, V_ - iv - .5
     over = (iu + iv) % 2 * 2 - 1; bend = np.cos(math.pi * fu) * np.cos(math.pi * fv)
-    lay = lambda f, a, i, s: np.sqrt(np.clip(1 - (f / .49) ** 2, 0, 1)) + .10 * np.sin(2 * math.pi * (a * 5 + f * 2.2 * s)) + .05 * g.standard_normal(k)[i]
+    lay = lambda f, a, i, s: np.sqrt(np.clip(1 - (f / .49) ** 2, 0, 1)) + .04 * np.sin(2 * math.pi * (a * 5 + f * 2.2 * s)) + .05 * g.standard_normal(k)[i]
     up = lay(fu, V_, iu, 1) + .75 * over * np.cos(math.pi * fv); ac = lay(fv, U, iv, -1) - .75 * over * np.cos(math.pi * fu)
     h = np.maximum(up, ac); h = (h - h.min()) / (h.max() - h.min()); tone = np.where(up > ac, 1 + .05 * g.standard_normal(k)[iu], .95 + .05 * g.standard_normal(k)[iv]) * (.30 + .75 * np.clip(h * 1.25, 0, 1) ** .8)
     img = bpy.data.images.new('weave', N_, N_, float_buffer=True, is_data=True); img.pixels.foreach_set(np.stack([tone, h, h, np.ones_like(h)], -1).transpose(1, 0, 2).astype(np.float32).ravel())
@@ -137,13 +137,13 @@ def draw_chalk(f):
     for q, way in enumerate(loops):
         k = float(sm((f - 106 - q * .8) / 11)); m = int(k * len(way))
         if m < 2: continue
-        p = way[:m].copy(); p[:, 1] = wave(p[:, 0], p[:, 2], f, 1.) - .0011; w = .8 + .35 * np.sin(np.arange(m) * 1.7) * np.sin(np.arange(m) * .37 + q)
+        p = way[:m].copy(); p[:, 1] = wave(p[:, 0], p[:, 2], f, 1.) + .0008; w = 1.02 + .16 * np.sin(np.arange(m) * 1.7) * np.sin(np.arange(m) * .37 + q)
         s_ = chalk.splines.new('POLY'); s_.points.add(m - 1); s_.points.foreach_set('co', np.c_[p, np.ones(m)].astype(np.float32).ravel()); s_.points.foreach_set('radius', w.astype(np.float32))
 
 
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.sensor_width = 36; cam.clip_start = .002; cam.dof.use_dof = True
 # position, look, lens, f-stop. It leaves the weave where the loom chapter ends and arrives where the shop begins.
-CAM = {96: (0, -.052, -.016, 0, 0, .001, 46, 2.2), 104: (.05, -.26, -.06, .02, 0, .0, 46, 4.), 118: (.34, -1.55, -.30, .05, 0, -.18, 40, 4.), 132: (.10, -2.35, -.34, 0, 0, -.26, 38, 5.6), 150: (-.95, -1.55, -.10, -.02, 0, -.24, 40, 4.), 166: (-.62, -1.25, .02, .02, 0, -.22, 42, 4.), 180: (-.34, -1.62, -.18, 0, 0, -.31, 44, 5.6), 191: (-.12, -1.72, -.27, 0, 0, -.33, 44, 5.6)}
+CAM = {96: (0, -.052, -.016, 0, 0, .001, 46, 9.), 104: (.05, -.26, -.06, .02, 0, .0, 46, 5.6), 118: (.34, -1.55, -.30, .05, 0, -.18, 40, 4.), 132: (.10, -2.35, -.34, 0, 0, -.26, 38, 5.6), 150: (-.95, -1.55, -.10, -.02, 0, -.24, 40, 4.), 166: (-.62, -1.25, .02, .02, 0, -.22, 42, 4.), 180: (-.34, -1.62, -.18, 0, 0, -.31, 44, 5.6), 191: (-.12, -1.72, -.27, 0, 0, -.33, 44, 5.6)}
 
 
 def spline(f):
@@ -184,11 +184,12 @@ def build(f):
     roller.location.z = .9 * sm((f - CUT - 6) / 22)
     # from across the room the threads close up into plain cloth
     k_ = 1 - sm((f - 102) / 18); mat.node_tree.nodes['laid'].inputs['Strength'].default_value = .9 * k_; mat.node_tree.nodes['tone'].inputs[0].default_value = k_
-    q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0)) if f > 118 else max(.02, -co.location.y + float(wave(np.array(q[3]), np.array(q[5]), f, 1.)))
+    if os.environ.get('TALL'): cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 20.25 * (1.3 + .9 * float(sm((f - 100) / 24)) - .5 * float(sm((f - 150) / 30)))  # a phone stands further back
+    q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0)) if f > 118 else max(.02, (look - co.location).length + float(wave(np.array(q[3]), np.array(q[5]), f, 1.)))
 
 
 r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.samples = SPP; c.adaptive_threshold = .04; c.use_denoising = True; c.max_bounces = 4; c.caustics_reflective = c.caustics_refractive = False
-r.resolution_x, r.resolution_y = WIDE, round(WIDE * 9 / 16); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25
+r.resolution_x, r.resolution_y = WIDE, round(WIDE * (16 / 9 if os.environ.get('TALL') else 9 / 16)); sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .25
 for f in range(A, B + 1, STEP):
     p = f'{OUT}/{f:04d}.png'
     if os.path.exists(p) and os.path.getsize(p) > 1000: continue

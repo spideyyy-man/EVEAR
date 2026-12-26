@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: jobs
-        run: echo "jobs=$(jq -Rnc '[inputs | select(length > 0 and (startswith("#") | not)) | split(" ") | {id:(.[0:2] | join("-") | gsub("[^A-Za-z0-9-]"; "_")), args:join(" ")}]' jobs.txt)" >> "$GITHUB_OUTPUT"
+        run: echo "jobs=$(jq -Rnc '[inputs | select(length > 0 and (startswith("#") | not)) | split(" ") | {id:(join("-") | gsub("[^A-Za-z0-9-]"; "_")), args:join(" ")}]' jobs.txt)" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@v4
         with:

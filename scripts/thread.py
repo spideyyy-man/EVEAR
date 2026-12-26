@@ -106,7 +106,7 @@ def spline(keys, f):
 
 
 # position, look-at, lens, focus nudge, f-stop
-CAM = {0: (-2.7, -1.9, .72, -.25, .1, .02, 62, 0, .19), 26: (-1.3, -1.75, .62, .55, .1, .0, 62, 0, .20), 48: (.0, -2.6, 1.35, .75, .2, .0, 54, 0, .26),
+CAM = {0: (-2.7, -1.9, .72, -.25, .1, .02, 62, 0, .42), 26: (-1.3, -1.75, .62, .55, .1, .0, 62, 0, .38), 48: (.0, -2.6, 1.35, .75, .2, .0, 54, 0, .32),
        72: (.5, -2.9, 1.9, .55, .3, .0, 50, 0, .30), 95: (0, -1.7, 3.1, 0, .12, 0, 46, 0, .5)}
 
 
@@ -117,7 +117,7 @@ def build(f):
     hero, hh, warp, weft, wh = [], [], [], [], []
     # ---- the one thread: comes off a loose curl and is drawn straight
     draw = sm(f / 44)
-    x = np.linspace(-NX * P / 2 - 1.5, NX * P / 2 + 1.5, 420)
+    x = np.linspace(-NX * P / 2 - 1.5, NX * P / 2 + 1.5, 900)
     loose = (1 - draw)
     y = .1 + loose * (.34 * np.sin(x * .9 + .6 + f * .012) + .16 * np.sin(x * 2.3 + f * .02)) * np.exp(-((x + .5) / 4.5) ** 2)
     z = -.32 + R + (.32 - R) * draw + loose * .10 * (1 + np.sin(x * 1.7 + 1.))
@@ -135,7 +135,7 @@ def build(f):
         a = sm((f - 38 - d * 14 - (i * 7 % 5) * .8) / 16)
         if a <= 0: continue
         xi = (i - NX / 2 + .5) * P
-        yy = np.linspace(-NY * P / 2 - 1.2, NY * P / 2 + 1.2, 300)
+        yy = np.linspace(-NY * P / 2 - 1.2, NY * P / 2 + 1.2, 640)
         m = yy / P + NY / 2 - .5
         front = -NY * P / 2 - 1.3 + (NY * P + 2.8) * sm((f - 64) / 30)      # how far the weft has travelled
         woven = sm((front - yy) / .35)
@@ -153,7 +153,7 @@ def build(f):
         if a <= 0: continue
         full = NX * P + 2.4
         side = 1 if j % 2 else -1
-        x = np.linspace(-full / 2, -full / 2 + full * a, max(8, int(420 * a))) * side
+        x = np.linspace(-full / 2, -full / 2 + full * a, max(8, int(860 * a))) * side
         k = x / P + NX / 2 - .5
         z = R * .95 * np.cos(math.pi * (k + j))
         path = np.c_[x, np.full(len(x), yj) + .010 * np.sin(x * 1.1 + j), z]
@@ -163,10 +163,11 @@ def build(f):
     q = spline(CAM, f)
     co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler()
     cam.lens = q[6]; cam.dof.focus_distance = (look - co.location).length; cam.dof.aperture_fstop = q[8]
+    if os.environ.get('TALL'): cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 20.25 * 1.3
 
 
 r = sc.render; r.engine = 'CYCLES'; c = sc.cycles; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = .04; c.use_denoising = True; c.max_bounces = 4; c.caustics_reflective = c.caustics_refractive = False
-r.resolution_x, r.resolution_y = WIDE, round(WIDE * 9 / 16); r.use_persistent_data = False; r.use_motion_blur = False
+r.resolution_x, r.resolution_y = WIDE, round(WIDE * (16 / 9 if os.environ.get('TALL') else 9 / 16)); r.use_persistent_data = False; r.use_motion_blur = False
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .1
 import time
 for f in range(A, B + 1, STEP):
