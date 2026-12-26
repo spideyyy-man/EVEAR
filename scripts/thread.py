@@ -61,14 +61,14 @@ def hairs(path, r, count, seed):
     g = np.random.default_rng(seed); t, n, b = frame(path); out = []
     for i in g.integers(1, len(path) - 1, count):
         a = g.uniform(0, 2 * math.pi); d = math.cos(a) * n[i] + math.sin(a) * b[i]
-        L = r * min(5., g.lognormal(.35, .55)); w = t[i] * g.choice([-1, 1]) * g.uniform(.6, 1.6) + d * g.uniform(.4, 1.) + g.normal(0, .25, 3)
+        L = r * min(2.4, g.lognormal(-.15, .5)); w = t[i] * g.choice([-1, 1]) * g.uniform(.6, 1.6) + d * g.uniform(.4, 1.) + g.normal(0, .25, 3)
         u = np.linspace(0, 1, 6)[:, None]
-        out.append(path[i] + d * r * .85 + w * L * u + (g.normal(0, .5, 3) * L) * u * u)
+        out.append(path[i] + d * r * .85 + w * L * u + (g.normal(0, .9, 3) * L) * u * u)
     return out
 
 
 hero_c, warp_c, weft_c = strands('hero', raw, R * .60), strands('warp', raw, R * .60), strands('weft', dyed, R * .60)
-hair_c = strands('hair', fuzz, .0010); hair2_c = strands('hair2', fuzz, .0013)
+hair_c = strands('hair', fuzz, .0006); hair2_c = strands('hair2', fuzz, .0008)
 
 # the bench it lies on, and light from one tall window
 bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, -.32)); g = bpy.context.object
@@ -106,7 +106,7 @@ def spline(keys, f):
 
 
 # position, look-at, lens, focus nudge, f-stop
-CAM = {0: (-2.7, -1.9, .72, -.25, .1, .02, 62, 0, .19), 26: (-1.3, -1.75, .62, .55, .1, .0, 62, 0, .20), 48: (.2, -2.0, .95, 1.0, .25, .0, 56, 0, .22),
+CAM = {0: (-2.7, -1.9, .72, -.25, .1, .02, 62, 0, .19), 26: (-1.3, -1.75, .62, .55, .1, .0, 62, 0, .20), 48: (.0, -2.6, 1.35, .75, .2, .0, 54, 0, .26),
        72: (.5, -2.9, 1.9, .55, .3, .0, 50, 0, .30), 95: (0, -1.7, 3.1, 0, .12, 0, 46, 0, .5)}
 
 
@@ -128,7 +128,7 @@ def build(f):
     k = x / P + NX / 2 - .5
     z = z * (1 - interlace) + interlace * R * .95 * np.cos(math.pi * (k + row0))
     path = np.c_[x, y, z]
-    hero += plies(path, R * (1.0), 30); hh += hairs(path, R, 2600, 1)
+    hero += plies(path, R * (1.0), 30); hh += hairs(path, R, 4200, 1)
     # ---- warp: threads slide in from beyond the frame and settle side by side
     for i in range(NX):
         d = abs(i - NX / 2) / (NX / 2)
@@ -140,7 +140,7 @@ def build(f):
         front = -NY * P / 2 - 1.3 + (NY * P + 2.8) * sm((f - 64) / 30)      # how far the weft has travelled
         woven = sm((front - yy) / .35)
         zz = -R * .95 * np.cos(math.pi * (i + m)) * woven
-        lift = (1 - a) * (1.1 + .4 * math.sin(i))
+        lift = (1 - a) * .25; xi += (1 - a) * 4.5 * (1 if i >= NX / 2 else -1)  # in from the sides, never across the lens
         path = np.c_[xi + .012 * np.sin(yy * 1.3 + i) + (1 - a) * .5 * np.sin(yy * .5 + i), yy, zz + lift - .32 * 0]
         warp += plies(path, R, 30 + (i % 3), phase=i)
         if a > .3: wh += hairs(path, R, 26, 100 + i)

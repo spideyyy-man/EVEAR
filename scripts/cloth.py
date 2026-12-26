@@ -101,6 +101,25 @@ def clear(V, F, panel, names, gap=.0028, cell=.004):
     """a folded piece is seen from above: lift every layer clear of the ones that lie under it"""
     rank = np.array([1 if k.startswith('front') else 2 if k.startswith(('pocket', 'placket')) else 3 if k.startswith(('band', 'hood', 'collar', 'stand', 'neck')) else 0 for k in names])[panel]
     if not rank.any(): return V
+    # the front wraps round to the back of the fold: what faces down there lies under everything
+    N = np.zeros_like(V); fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for j in range(3): np.add.at(N, F[:, j], fn)
+    nz, E = N[:, 2], np.r_[F[:, :2], F[:, 1:], F[:, [2, 0]]]
+    for _ in range(12): t = nz.copy(); np.add.at(t, E[:, 0], nz[E[:, 1]]); np.add.at(t, E[:, 1], nz[E[:, 0]]); nz = t / (1 + np.bincount(E.ravel(), minlength=len(V)))
+    # folded twice, the lower flaps face up again deep inside: only the one sheet joined to the very top is the front
+    w = np.flatnonzero(rank == 1); top = w[V[w, 2] > np.quantile(V[w, 2], .7)]; nz *= np.sign(nz[top].sum()); size = np.median(nz[top][nz[top] > 0]); full = (rank == 1) & (nz > .4 * size); ef = E[full[E].all(1)]; sheet = np.arange(len(V))
+    while True:
+        t = sheet.copy(); np.minimum.at(t, ef[:, 0], sheet[ef[:, 1]]); np.minimum.at(t, ef[:, 1], sheet[ef[:, 0]]); t = t[t]
+        if (t == sheet).all(): break
+        sheet = t
+    ids = np.unique(sheet[top[full[top]]]); face = full & (sheet == max(ids, key=lambda i: V[full & (sheet == i), 2].sum()))
+    for _ in range(4): t = face.copy(); t[E[face[E[:, 0]], 1]] = True; t[E[face[E[:, 1]], 0]] = True; face = t & (rank == 1) & (nz > 0)
+    # a pinch that turned over inside the sheet still belongs to it: close holes up to three stitches wide
+    grown = face.copy()
+    for _ in range(3): t = grown.copy(); t[E[grown[E[:, 0]], 1]] = True; t[E[grown[E[:, 1]], 0]] = True; grown = t & (rank == 1)
+    for _ in range(3): t = grown.copy(); t[E[~grown[E[:, 0]], 1]] = False; t[E[~grown[E[:, 1]], 0]] = False; grown = t
+    face |= grown
+    rank[(rank == 1) & ~face] = 0
     V = V.copy(); lo = V[:, :2].min(0) - .03; nx, ny = np.ceil((V[:, :2].max(0) + .03 - lo) / cell).astype(int)
     own = np.zeros(len(V), int); np.maximum.at(own, F.ravel(), rank[F].min(1).repeat(3)); H = np.full((nx, ny), -9.)
     e = np.r_[F[:, :2], F[:, 1:], F[:, [2, 0]]]
@@ -113,6 +132,14 @@ def clear(V, F, panel, names, gap=.0028, cell=.004):
             for _ in range(14):  # the lift spreads softly, as cloth over a bump
                 t = up.copy(); c = np.ones(len(V)); np.add.at(t, e[:, 0], up[e[:, 1]]); np.add.at(t, e[:, 1], up[e[:, 0]]); np.add.at(c, e.ravel(), 1); up = np.maximum(t / c, need)
             mask = np.zeros(len(V), bool); mask[me] = True; V[mask, 2] += up[mask]
+            # a pressed face bridges what lies under it: long soft slopes, a fifth of its own small creases, never below the layer beneath
+            if k == 1:
+                m = np.zeros(len(V), bool); m[np.unique(F[rank[F].min(1) == 1])] = True; ee = e[m[e].all(1)]; z = V[:, 2].copy(); at = ((V[me, :2] - lo) / cell).astype(int); floor = np.full(len(V), -9.); floor[me] = H[at[:, 0], at[:, 1]] + gap
+                inner = m & (V[:, 0] > V[me, 0].min() + .012) & (V[:, 0] < V[me, 0].max() - .012) & (V[:, 1] > V[me, 1].min() + .012) & (V[:, 1] < V[me, 1].max() - .012); deg = np.bincount(ee.ravel(), minlength=len(V)) + 1.
+                for _ in range(160):
+                    t = z.copy(); np.add.at(t, ee[:, 0], z[ee[:, 1]]); np.add.at(t, ee[:, 1], z[ee[:, 0]]); t /= deg; z[inner] = np.maximum(t, floor)[inner]
+                for _ in range(10): t = z.copy(); np.add.at(t, ee[:, 0], z[ee[:, 1]]); np.add.at(t, ee[:, 1], z[ee[:, 0]]); z[inner] = (t / deg)[inner]
+                V[inner, 2] = z[inner] + .2 * np.clip(V[inner, 2] - z[inner], -.004, .004) + .0006
         # height of this layer, sampled across every face
         for a, b in ((1, 0), (0, 1), (0, 0), (.5, .5), (.5, 0), (0, .5), (.33, .33)):
             p = V[f[:, 0]] * a + V[f[:, 1]] * b + V[f[:, 2]] * (1 - a - b); q = ((p[:, :2] - lo) / cell).astype(int); np.maximum.at(H, (q[:, 0], q[:, 1]), p[:, 2])

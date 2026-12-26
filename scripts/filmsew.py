@@ -12,6 +12,23 @@ sc = bpy.context.scene; T0 = 96; CUT = 122; SEWN = 180
 sm = lambda x: (lambda t: t * t * t * (t * (6 * t - 15) + 10))(np.clip(x, 0, 1))
 slug = 'the-quiet-one'; mat = cloth_material(slug); mat.node_tree.nodes['dye'].outputs[0].default_value = (*[v * .92 for v in lin('#e9e3d6')], 1)
 
+
+def woven(m, pitch=.0017, k=8, px=96):
+    """the threads the loom has just laid, one over one, seen from a hand's width"""
+    g = np.random.default_rng(4); N_ = k * px; t = (np.arange(N_) + .5) / px; U, V_ = np.meshgrid(t, t, indexing='ij'); iu, iv = U.astype(int), V_.astype(int); fu, fv = U - iu - .5, V_ - iv - .5
+    over = (iu + iv) % 2 * 2 - 1; bend = np.cos(math.pi * fu) * np.cos(math.pi * fv)
+    lay = lambda f, a, i, s: np.sqrt(np.clip(1 - (f / .49) ** 2, 0, 1)) + .10 * np.sin(2 * math.pi * (a * 5 + f * 2.2 * s)) + .05 * g.standard_normal(k)[i]
+    up = lay(fu, V_, iu, 1) + .75 * over * np.cos(math.pi * fv); ac = lay(fv, U, iv, -1) - .75 * over * np.cos(math.pi * fu)
+    h = np.maximum(up, ac); h = (h - h.min()) / (h.max() - h.min()); tone = np.where(up > ac, 1 + .05 * g.standard_normal(k)[iu], .95 + .05 * g.standard_normal(k)[iv]) * (.30 + .75 * np.clip(h * 1.25, 0, 1) ** .8)
+    img = bpy.data.images.new('weave', N_, N_, float_buffer=True, is_data=True); img.pixels.foreach_set(np.stack([tone, h, h, np.ones_like(h)], -1).transpose(1, 0, 2).astype(np.float32).ravel())
+    nt = m.node_tree; L = nt.links; bs = nt.nodes['Principled BSDF']; at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'cut'; mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = [1 / (pitch * k)] * 3; im = nt.nodes.new('ShaderNodeTexImage'); im.image = img; im.interpolation = 'Cubic'; sp = nt.nodes.new('ShaderNodeSeparateColor')
+    L.new(at.outputs['Vector'], mp.inputs[0]); L.new(mp.outputs[0], im.inputs[0]); L.new(im.outputs[0], sp.inputs[0])
+    b = nt.nodes.new('ShaderNodeBump'); b.name = 'laid'; b.inputs['Distance'].default_value = .0011; L.new(sp.outputs[1], b.inputs['Height']); L.new(bs.inputs['Normal'].links[0].from_socket, b.inputs['Normal']); L.new(b.outputs[0], bs.inputs['Normal'])
+    mx = nt.nodes.new('ShaderNodeMix'); mx.name = 'tone'; mx.data_type = 'FLOAT'; mx.inputs[2].default_value = 1; L.new(sp.outputs[0], mx.inputs[3]); v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'SCALE'; src = bs.inputs['Base Color'].links[0].from_socket; to = [l.to_socket for l in src.links]; L.new(src, v.inputs[0]); L.new(mx.outputs[0], v.inputs['Scale'])
+    for s_ in to: L.new(v.outputs[0], s_)
+
+
+woven(mat)
 info = json.load(open(SEW + '/film/shirt.json')); n = info['n']; raw = np.fromfile(SEW + '/film/shirt.pts', '<f4'); uv = raw[:2 * n].reshape(n, 2).astype(float); first = raw[2 * n:].reshape(n, 3).astype(float)
 run = np.fromfile(SEW + '/film/shirt.f32', '<f4').reshape(-1, n, 3).astype(float); tri = np.array(info['tri']).reshape(-1, 3); names = info['names']; panel = np.zeros(n, int)
 for k, (a, b) in enumerate(names.values()): panel[a:b + 1] = k
@@ -45,6 +62,21 @@ quads = [(i * H_ + j, (i + 1) * H_ + j, (i + 1) * H_ + j + 1, i * H_ + j + 1) fo
 whole = [(i * H_ + j, (i + 1) * H_ + j, (i + 1) * H_ + j + 1, i * H_ + j + 1) for i in range(0, W_ - 1) for j in range(H_ - 1)]
 rest = obj('rest', sheet, quads, mat); dress(rest, np.array(quads).ravel(), sheet[:, [0, 2]]); m = rest.modifiers.new('t', 'SOLIDIFY'); m.thickness = .0014; m.offset = 0
 uncut = obj('uncut', sheet, whole, mat); dress(uncut, np.array(whole).ravel(), sheet[:, [0, 2]])
+
+
+# the outline of every piece, so that cut edges run clean on both sides of the scissors
+es = np.sort(np.r_[tri[:, :2], tri[:, 1:], tri[:, [2, 0]]], 1); eu, ec = np.unique(es, axis=0, return_counts=True); rim = eu[ec == 1]; rd = np.bincount(rim.ravel(), minlength=n); on = rd == 2
+def trim(p):
+    for _ in range(4):
+        t = np.zeros_like(p); np.add.at(t, rim[:, 0], p[rim[:, 1]]); np.add.at(t, rim[:, 1], p[rim[:, 0]]); p = p.copy(); p[on] = .5 * p[on] + .25 * t[on]
+    return p
+flat = trim(flat); from mathutils.kdtree import KDTree
+line = np.concatenate([flat[rim[:, 0]] * (1 - t) + flat[rim[:, 1]] * t for t in np.linspace(0, 1, 7)[:-1]]); kd = KDTree(len(line)); [kd.insert(q, i) for i, q in enumerate(line)]; kd.balance()
+q4 = np.array(quads); use = np.bincount(q4.ravel(), minlength=len(sheet)); near = np.zeros(W_ * H_, bool); near[np.flatnonzero((use > 0) & (use < 4))] = True
+cutsheet = sheet.copy()
+for i in np.flatnonzero(near):
+    c_, _, d_ = kd.find(sheet[i])
+    if d_ < .0125: cutsheet[i] = c_
 
 
 def wave(x, z, t, calm):
@@ -81,8 +113,8 @@ for i, j in info['sew']: root[find(i)] = find(j)
 R = np.array([find(i) for i in range(n)])
 def closed(V): S = np.zeros_like(V); C = np.zeros(n); np.add.at(S, R, V); np.add.at(C, R, 1); return S[R] / C[R][:, None]
 
-nickel = plain('nickel', (.62, .58, .52), .28, 1.); oak = plain('oak', (.42, .27, .15), .45); nw, sh, slope = info['shoulder']; half = sh - .024
-bar = tube('hanger', np.array([(x, 0, -.022 - (slope * .96 + .006) * max(0, abs(x) - nw * .35) / (sh - nw * .35)) for x in np.linspace(-half, half, 41)]), .0095, oak)
+nickel = plain('nickel', (.62, .58, .52), .28, 1.); oak = plain('oak', (.42, .27, .15), .45); nw, sh, slope = info['shoulder']; half = sh - .036
+bar = tube('hanger', np.array([(x, 0, -.022 - (slope * .96 + .006) * max(0, abs(x) - nw * .35) / (sh - nw * .35)) for x in np.linspace(-half, half, 41)]), .0085, oak)
 an = np.linspace(-.5 * math.pi, 1.02 * math.pi, 30); hook = tube('hook', np.r_[[(0, 0, -.02), (0, 0, .058)], np.c_[.021 * np.cos(an), np.zeros(30), .083 + .021 * np.sin(an)]], .0021, nickel)
 
 cam = bpy.data.cameras.new('c'); co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); sc.camera = co; cam.sensor_width = 36; cam.clip_start = .002; cam.dof.use_dof = True
@@ -98,8 +130,8 @@ def spline(f):
 
 
 def build(f):
-    cut = f >= CUT; air = wave(sheet[:, 0], sheet[:, 2], f, 1.); uncut.hide_render = cut; rest.hide_render = not cut or f > CUT + 16
-    v = sheet.copy(); v[:, 1] = air
+    cut = f >= CUT; sh_ = cutsheet if cut else sheet; air = wave(sh_[:, 0], sh_[:, 2], f, 1.); uncut.hide_render = cut; rest.hide_render = not cut or f > CUT + 16
+    v = sh_.copy(); v[:, 1] = air
     if cut:
         # what is left of the cloth lets go of the roller and falls, its top edge folding over
         t = max(0, f - CUT - 1) / 24; g = np.clip((v[:, 2] + 1.02) / 1.64, 0, 1); v[:, 2] -= 4.905 * t * t * (1.05 - .25 * g); v[:, 1] += t * (.10 + .9 * g * g * t) + .05 * t * np.sin(v[:, 0] * 9 + f * .5); rest.data.vertices.foreach_set('co', v.astype(np.float32).ravel()); rest.data.update()
@@ -111,6 +143,7 @@ def build(f):
     p[:, 2] += np.sin(math.pi * a[:, 0]) * .035 * np.sin(uv[:, 0] * 6 + panel)
     k = np.clip((f - (CUT + 25)) / (SEWN - CUT - 25), 0, 1); is_done = f >= SEWN
     if k > 0: j = (1 - (1 - k) ** 1.5) * (len(run) - 1); i = min(int(j), len(run) - 2); w = j - i; p = run[i] * (1 - w) + run[i + 1] * w
+    p = trim(p)
     pieces.hide_render = is_done or f < CUT; done.hide_render = not is_done
     if is_done: done.data.vertices.foreach_set('co', closed(run[-1])[used].astype(np.float32).ravel()); done.data.update()
     else: pieces.data.vertices.foreach_set('co', p.astype(np.float32).ravel()); pieces.data.update()
@@ -125,6 +158,8 @@ def build(f):
     up = sm((f - (CUT + 16)) / 20)
     for o in (bar, hook): o.location = (0, 0, .5 * (1 - up)); o.hide_render = bool(up <= 0)
     roller.location.z = .9 * sm((f - CUT - 6) / 22)
+    # from across the room the threads close up into plain cloth
+    k_ = 1 - sm((f - 102) / 18); mat.node_tree.nodes['laid'].inputs['Strength'].default_value = .9 * k_; mat.node_tree.nodes['tone'].inputs[0].default_value = k_
     q = spline(f); co.location = q[:3]; look = Vector(q[3:6]); co.rotation_euler = (look - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = q[6]; cam.dof.aperture_fstop = q[7] * (1 if f > 110 else 1); cam.dof.focus_distance = max(.02, (look - co.location).length - (.02 if f > 150 else 0))
 
 
