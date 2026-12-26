@@ -1,2 +1,67 @@
-sew 100,120,10 960 16
-sew 130,190,12 960 16
+thread 0,95,12 960 24
+sew 96,120,4 960 16
+sew 124,190,11 960 16
+shop view:0
+shop pano:0
+shop view:1
+shop pano:1
+shop view:2
+shop pano:2
+shop view:3
+shop pano:3
+shop view:4
+shop pano:4
+shop view:5
+shop pano:5
+shop view:6
+shop pano:6
+shop view:7
+shop pano:7
+shop view:8
+shop pano:8
+shop view:9
+shop pano:9
+shop view:10
+shop pano:10
+shop view:11
+shop pano:11
+shop view:12
+shop pano:12
+shop view:13
+shop pano:13
+shop light:the-quiet-one
+shop light:paper-thread
+shop light:the-negative-space
+shop light:second-skin
+shop light:field-study
+shop light:the-symbol
+shop light:first-light
+shop light:plain-word
+shop light:undertone
+shop light:low-voice
+shop light:open-letter
+shop light:margin
+shop light:long-line
+shop light:second-draft
+shop light:half-measure
+shop light:carry
+shop light:loose-end
+shop light:quiet-crown
+photo the-quiet-one 1280 48
+photo paper-thread 1280 48
+photo the-negative-space 1280 48
+photo second-skin 1280 48
+photo field-study 1280 48
+photo the-symbol 1280 48
+photo first-light 1280 48
+photo plain-word 1280 48
+photo undertone 1280 48
+photo low-voice 1280 48
+photo open-letter 1280 48
+photo margin 1280 48
+photo long-line 1280 48
+photo second-draft 1280 48
+photo half-measure 1280 48
+photo carry 1280 48
+photo loose-end 1280 48
+photo quiet-crown 1280 48

@@ -140,6 +140,10 @@ def clear(V, F, panel, names, gap=.0028, cell=.004):
                     t = z.copy(); np.add.at(t, ee[:, 0], z[ee[:, 1]]); np.add.at(t, ee[:, 1], z[ee[:, 0]]); t /= deg; z[inner] = np.maximum(t, floor)[inner]
                 for _ in range(10): t = z.copy(); np.add.at(t, ee[:, 0], z[ee[:, 1]]); np.add.at(t, ee[:, 1], z[ee[:, 0]]); z[inner] = (t / deg)[inner]
                 V[inner, 2] = z[inner] + .2 * np.clip(V[inner, 2] - z[inner], -.004, .004) + .0006
+                # nothing underneath may poke through it
+                roof = np.full((nx, ny), 9.); cf = V[f]
+                for a, b in ((1, 0), (0, 1), (0, 0), (.5, .5), (.5, 0), (0, .5), (.33, .33)): p = cf[:, 0] * a + cf[:, 1] * b + cf[:, 2] * (1 - a - b); q = ((p[:, :2] - lo) / cell).astype(int); np.minimum.at(roof, (q[:, 0], q[:, 1]), p[:, 2])
+                lie = np.flatnonzero(rank == 0); q = ((V[lie, :2] - lo) / cell).astype(int); V[lie, 2] = np.minimum(V[lie, 2], roof[q[:, 0], q[:, 1]] - .0025)
         # height of this layer, sampled across every face
         for a, b in ((1, 0), (0, 1), (0, 0), (.5, .5), (.5, 0), (0, .5), (.33, .33)):
             p = V[f[:, 0]] * a + V[f[:, 1]] * b + V[f[:, 2]] * (1 - a - b); q = ((p[:, :2] - lo) / cell).astype(int); np.maximum.at(H, (q[:, 0], q[:, 1]), p[:, 2])
